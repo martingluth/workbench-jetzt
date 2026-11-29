@@ -141,7 +141,7 @@ function unitScales(): array {
         'zinc'               => ['umol/l' => 1, 'ug/dl' => 0.153, 'mg/l' => 15.3, 'ug/l' => 0.0153],
         'selenium'           => ['ug/l' => 1, 'umol/l' => 78.96],
         'magnesium'          => ['mmol/l' => 1, 'mg/dl' => 0.4114, 'meq/l' => 0.5],
-        'calcium'            => ['mmol/l' => 1, 'mg/dl' => 0.2495, 'meq/l' => 0.5],
+        'calcium'            => ['mmol/l' => 1, 'mg/dl' => 0.2495, 'mg/l' => 0.02495, 'meq/l' => 0.5],
         'potassium'          => ['mmol/l' => 1, 'meq/l' => 1],
         'dhea_sulfat_m'      => ['ug/dl' => 1, 'umol/l' => 36.85, 'ng/ml' => 0.1, 'ug/ml' => 100],
         'dhea_sulfat_w'      => ['ug/dl' => 1, 'umol/l' => 36.85, 'ng/ml' => 0.1, 'ug/ml' => 100],
@@ -180,6 +180,13 @@ function normalizeUnit($u): string {
     $u = strtolower(trim((string)$u));
     $u = str_replace(array('µ', 'μ', 'mc', ' '), array('u', 'u', 'u', ''), $u);
     $u = str_replace('/liter', '/l', $u);
+    // Synonyme mit Faktor 1 (Trello #55, KADENZ 29.11.2026)
+    $u = str_replace(',', '.', $u);
+    $u = preg_replace('#^ml/min/1\.73(qm|m2|m²|m\^2)?$#u', 'ml/min', $u);   // eGFR
+    $u = preg_replace('#(^|[munp])iu/#', '$1u/', $u);                        // mIU/l = mU/l, IU/L = U/L
+    $u = preg_replace('#(^|[munp])e/#', '$1u/', $u);                         // deutsch E = Einheit: µE/ml = µU/ml
+    $gleich = array('pg/ml' => 'ng/l', 'ng/ml' => 'ug/l', 'ug/ml' => 'mg/l', 'mg/ml' => 'g/l');  // Masse je Volumen, Faktor 1
+    if (isset($gleich[$u])) $u = $gleich[$u];
     return $u;
 }
 
@@ -190,8 +197,11 @@ function convertUnit(string $key, $value, $fromUnit, $toUnit) {
     if ($from === '' ) return null;
     if ($from === $to) return (float)$value;
     $scales = unitScales();
-    if (!isset($scales[$key][$from]) || !isset($scales[$key][$to])) return null;
-    $r = (float)$value * $scales[$key][$from] / $scales[$key][$to];
+    if (!isset($scales[$key])) return null;
+    $s = array();
+    foreach ($scales[$key] as $einheit => $faktor) $s[normalizeUnit($einheit)] = $faktor;
+    if (!isset($s[$from]) || !isset($s[$to])) return null;
+    $r = (float)$value * $s[$from] / $s[$to];
     // Rundung: ab 1 zwei Nachkommastellen, darunter drei (Laborwerte sind nicht genauer)
     return round($r, abs($r) >= 1 ? 2 : 3);
 }
@@ -450,7 +460,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pdf_confirm']) && $cl
         if ($gewaehlteDaten) {
             $altName = basename($storage_path_ref);
             $verknuepft = supabase('GET', 'blood_values?client_id=eq.' . urlencode($client_id)
-                . '&notes=eq.' . rawurlencode('KI-Import · ' . $altName) . '&select=id&limit=1');
+                . '&notes=like.' . rawurlencode('*' . $altName) . '&select=id&limit=1');
             if (empty($verknuepft)) {
                 $neuName = dokumentName($client_name, 'Blutwerte', dokHaeufigstesDatum($gewaehlteDaten),
                     pathinfo($altName, PATHINFO_EXTENSION) ?: 'pdf');
@@ -492,8 +502,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pdf_confirm']) && $cl
             'measured_at' => $measured_at,
             'lab_name'    => $_POST['labs'][$i] ?: null,
             'unit_original' => ($_POST['units'][$i] ?? '') !== '' ? $_POST['units'][$i] : null,
+            'value_original' => ($_POST['originals'][$i] ?? '') !== '' ? (string)$_POST['originals'][$i] : null,
             'source'      => 'pdf',
-            'notes'       => $storage_path_ref ? 'KI-Import · ' . basename($storage_path_ref) : 'KI-Import aus PDF',
+            // Foto-Befunde kennzeichnen (Trello #55): Werte aus Bildern sind fehleranfaelliger
+            'notes'       => $storage_path_ref
+                ? (preg_match('/\.(jpe?g|png|heic|heif)$/i', $storage_path_ref) ? 'KI-Import (Foto) · ' : 'KI-Import · ') . basename($storage_path_ref)
+                : 'KI-Import aus PDF',
         ]);
         $saved++;
         $existing_set[$lookup_key] = true; // gegen doppelte im selben Upload
@@ -988,6 +1002,7 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
               <?php endif; ?>
               <input type="hidden" name="keys[<?= $i ?>]" value="<?= htmlspecialchars($key) ?>">
               <input type="hidden" name="units[<?= $i ?>]" value="<?= htmlspecialchars((string)($item['unit_original'] ?? '')) ?>">
+              <input type="hidden" name="originals[<?= $i ?>]" value="<?= htmlspecialchars((string)($item['value_original'] ?? '')) ?>">
             </td>
             <td><input type="number" step="0.001" name="values[<?= $i ?>]" value="<?= htmlspecialchars((string)($item['value'] ?? '')) ?>" style="width:90px"></td>
             <td><input type="date" name="dates[<?= $i ?>]" value="<?= htmlspecialchars($item['measured_at'] ?? date('Y-m-d')) ?>" style="width:140px"></td>
@@ -1016,7 +1031,10 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
       <?php foreach ($stored_pdfs as $path): ?>
         <?php $anz = werteAusDatei($values, basename($path)); ?>
         <div class="pdf-item">
-    <span>📄 <?= htmlspecialchars(basename($path)) ?>
+    <span><?= preg_match('/\.(jpe?g|png|heic|heif)$/i', $path) ? '📷' : '📄' ?> <?= htmlspecialchars(basename($path)) ?>
+      <?php if (preg_match('/\.(jpe?g|png|heic|heif)$/i', $path)): ?>
+        <span style="font-size:10px;color:#8A5A0B;background:#FDF3E3;border-radius:4px;padding:1px 6px;margin-left:4px">Foto-Befund, Werte genau prüfen</span>
+      <?php endif; ?>
       <?php if ($anz > 0): ?>
         <span style="display:block;font-size:11px;color:#1D9E75;margin-top:2px"><?= $anz ?> <?= $anz === 1 ? 'Wert' : 'Werte' ?> übernommen</span>
       <?php else: ?>
