@@ -842,15 +842,21 @@ body{font-family:system-ui,sans-serif;font-size:14px;color:#1a1a1a;background:#f
       <tr id="det-<?= $e['id'] ?>" style="display:none;background:#fafaf8">
         <td colspan="6" style="padding:12px 0 16px 0">
 
-          <div id="edit-<?= $e['id'] ?>" style="display:none;padding:0 0 14px 0;border-bottom:1px solid #f0f0f0;margin-bottom:12px">
+          <div id="edit-<?= $e['id'] ?>" style="display:none;padding:0 0 14px 0;border-bottom:1px solid #f0f0f0;margin-bottom:12px"
+               data-name="<?= htmlspecialchars(suppName($e, $katalog_namen)) ?>"
+               data-dos="<?= htmlspecialchars((string)($e['dosierung_text'] ?? '')) ?>">
             <div style="font-size:11px;color:#888;font-weight:600;margin-bottom:6px">DOSIERUNG ÄNDERN</div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
-              <div>
+              <div id="edw-<?= $e['id'] ?>" style="display:none">
+                <label style="display:block;font-size:10px;color:#888;font-weight:600;margin-bottom:3px">DOSIERUNG</label>
+                <select id="ed-<?= $e['id'] ?>" style="font-size:13px;padding:6px 8px;max-width:260px" onchange="suppEditWahl('<?= $e['id'] ?>')"></select>
+              </div>
+              <div id="emb-<?= $e['id'] ?>">
                 <label style="display:block;font-size:10px;color:#888;font-weight:600;margin-bottom:3px">MENGE</label>
                 <input type="text" id="em-<?= $e['id'] ?>" style="font-size:13px;padding:6px 8px;width:70px"
                        value="<?= htmlspecialchars($e['menge'] === null ? '' : rtrim(rtrim(number_format((float)$e['menge'], 2, ',', ''), '0'), ',')) ?>">
               </div>
-              <div>
+              <div id="eeb-<?= $e['id'] ?>">
                 <label style="display:block;font-size:10px;color:#888;font-weight:600;margin-bottom:3px">EINHEIT</label>
                 <input type="text" id="ee-<?= $e['id'] ?>" style="font-size:13px;padding:6px 8px;width:70px"
                        value="<?= htmlspecialchars((string)($e['einheit'] ?? '')) ?>">
@@ -2098,18 +2104,97 @@ function suppDetail(id) {
   zeile.style.display = (zeile.style.display === 'none') ? 'table-row' : 'none';
 }
 
+// Karte "Dosis als Auswahl" (KADENZ 29.11.2026): Das Aendern-Formular nutzt dieselbe Liste wie das Anlegen.
+// Freie Menge/Einheit bei Praeparaten mit Liste nur, wenn dieser Schalter an ist.
+// Stand: aus (Vorgabe Lea 12.10. "nur Auswahl"), endgueltige Regel entscheidet Fabian.
+var SUPP_FREITEXT_ERLAUBT = false;
+
 function suppBearbeiten(id) {
   const zeile = document.getElementById('det-' + id);
   const box   = document.getElementById('edit-' + id);
   if (!zeile || !box) return;
   zeile.style.display = 'table-row';
   box.style.display = '';
-  const feld = document.getElementById('em-' + id);
-  if (feld) feld.focus();
+  suppEditAufbauen(id);
+  const feld = document.getElementById('ed-' + id);
+  if (feld && document.getElementById('edw-' + id).style.display !== 'none') feld.focus();
+  else { const m = document.getElementById('em-' + id); if (m) m.focus(); }
+}
+
+function suppEditAufbauen(id) {
+  const box  = document.getElementById('edit-' + id);
+  const wBox = document.getElementById('edw-' + id);
+  const wahl = document.getElementById('ed-' + id);
+  if (!box || !wBox || !wahl) return;
+  const dosen = suppListeFuer(SUPP_DOSEN, box.getAttribute('data-name') || '');
+  if (!dosen) { wBox.style.display = 'none'; suppEditFelder(id, true); return; }
+  const bisherText = box.getAttribute('data-dos') || '';
+  const m = document.getElementById('em-' + id).value.trim();
+  const e = document.getElementById('ee-' + id).value.trim();
+  wahl.innerHTML = '';
+  let gewaehlt = -1;
+  for (let i = 0; i < dosen.optionen.length; i++) {
+    const o = document.createElement('option');
+    o.value = 'D:' + i; o.text = dosen.optionen[i];
+    if (bisherText !== '' && dosen.optionen[i] === bisherText) gewaehlt = wahl.options.length;
+    wahl.appendChild(o);
+  }
+  // Bisherige Dosierung ausserhalb der Liste: bleibt waehlbar und unveraendert, nichts geht verloren
+  const bisher = bisherText !== '' ? bisherText : (m !== '' ? (m + (e ? ' ' + e : '')) : '');
+  if (gewaehlt === -1 && bisher !== '') {
+    const o = document.createElement('option');
+    o.value = 'B'; o.text = 'bisher: ' + bisher + ' (unverändert)';
+    wahl.insertBefore(o, wahl.firstChild);
+    gewaehlt = 0;
+  }
+  if (SUPP_FREITEXT_ERLAUBT) {
+    const o = document.createElement('option');
+    o.value = 'S'; o.text = 'Sonstige (Menge und Einheit frei)';
+    wahl.appendChild(o);
+  }
+  if (gewaehlt === -1) {
+    const o = document.createElement('option');
+    o.value = ''; o.text = 'bitte wählen';
+    wahl.insertBefore(o, wahl.firstChild);
+    gewaehlt = 0;
+  }
+  wahl.selectedIndex = gewaehlt;
+  wBox.style.display = '';
+  suppEditWahl(id);
+}
+
+function suppEditFelder(id, sichtbar) {
+  ['emb-', 'eeb-'].forEach(function (p) {
+    const f = document.getElementById(p + id);
+    if (f) f.style.display = sichtbar ? '' : 'none';
+  });
+}
+
+function suppEditWahl(id) {
+  const wahl = document.getElementById('ed-' + id);
+  suppEditFelder(id, wahl && wahl.value === 'S');
 }
 
 function suppAendern(id) {
-  const menge = document.getElementById('em-' + id).value.trim().replace(',', '.');
+  const box   = document.getElementById('edit-' + id);
+  const wBox  = document.getElementById('edw-' + id);
+  const wahl  = document.getElementById('ed-' + id);
+  let menge   = document.getElementById('em-' + id).value.trim().replace(',', '.');
+  let einheit = document.getElementById('ee-' + id).value.trim();
+  // Vorher ging die Dosierung aus der Auswahlliste beim Aendern verloren (dosierung_text wurde nicht mitgeschickt)
+  let dosText = box ? (box.getAttribute('data-dos') || '') : '';
+  if (wBox && wBox.style.display !== 'none' && wahl) {
+    const w = wahl.value;
+    if (w === '') { suppHinweis('Bitte eine Dosierung auswählen', true); return; }
+    if (w.charAt(0) === 'D') {
+      const dosen = suppListeFuer(SUPP_DOSEN, box.getAttribute('data-name') || '');
+      dosText = dosen.optionen[parseInt(w.substring(2), 10)];
+      menge = ''; einheit = '';
+    } else if (w === 'S') {
+      dosText = '';
+    }
+    // 'B' = bisherige Dosierung bleibt, wie sie ist
+  }
   if (menge !== '' && isNaN(Number(menge))) {
     suppHinweis('Die Menge muss eine Zahl sein', true);
     return;
@@ -2119,7 +2204,8 @@ function suppAendern(id) {
     aktion:             'aendern',
     id:                 id,
     menge:              menge,
-    einheit:            document.getElementById('ee-' + id).value.trim(),
+    einheit:            einheit,
+    dosierung_text:     dosText,
     einnahme_zeitpunkt: document.getElementById('ez-' + id).value.trim(),
     beginn:             document.getElementById('eb-' + id).value,
     kommentar:          document.getElementById('ek-' + id).value.trim()
