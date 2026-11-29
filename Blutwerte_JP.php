@@ -918,10 +918,18 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
     <form method="POST" action="?client=<?= htmlspecialchars($client_id) ?>&tab=pdf">
       <input type="hidden" name="pdf_confirm" value="1">
       <input type="hidden" name="storage_path" value="<?= htmlspecialchars($pdf_storage_path ?? '') ?>">
+      <!-- Auswahl-Knoepfe fuer den KI-Import (Trello #31, KADENZ 29.11.2026) -->
+      <div id="kiAuswahlLeiste" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+        <button type="button" class="btn-secondary" onclick="kiAuswahl('alle')">Alle auswählen</button>
+        <button type="button" class="btn-secondary" onclick="kiAuswahl('gruen')">Nur sicher erkannte</button>
+        <button type="button" class="btn-secondary" onclick="kiAuswahl('keine')">Keine</button>
+        <span id="kiAuswahlZahl" style="font-size:12px;color:#888"></span>
+      </div>
+      <div id="kiAuswahlWarnung" style="display:none;font-size:12px;color:#A32D2D;background:#FCEBEB;border-radius:6px;padding:6px 10px;margin-bottom:10px"></div>
       <table>
         <thead>
           <tr>
-            <th><input type="checkbox" id="selectAll" checked onchange="document.querySelectorAll('.rc').forEach(c=>c.checked=this.checked)"></th>
+            <th><input type="checkbox" id="selectAll" title="Alle auswählen oder abwählen" onchange="kiAuswahl(this.checked ? 'alle' : 'keine')"></th>
             <th>Marker</th><th>Wert</th><th>Datum</th><th>Labor</th><th>Status</th>
           </tr>
         </thead>
@@ -944,8 +952,8 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
             $pre    = ($st === 'ok' || $st === 'umgerechnet');
             $sl     = $status_label[$st] ?? $status_label['unbekannt'];
           ?>
-          <tr>
-            <td><input type="checkbox" name="save[<?= $i ?>]" class="rc" <?= $pre ? 'checked' : '' ?>></td>
+          <tr data-rot="<?= $pre ? '0' : '1' ?>">
+            <td><input type="checkbox" name="save[<?= $i ?>]" class="rc" onchange="kiAuswahlZaehlen()" <?= $pre ? 'checked' : '' ?>></td>
             <td>
               <strong><?= htmlspecialchars($label) ?></strong>
               <div style="font-size:11px;color:#aaa"><?= htmlspecialchars($unit) ?></div>
@@ -1253,5 +1261,35 @@ if (!file || !allowed.includes(file.type)) {
 }
 </script>
 <?php autosaveJP($client_id ?? '', [], ['bloodNoteNewTA'], [['prefix' => 'bnedit-', 'url' => 'edit_blood_note.php']]); // Trello #32 ?>
+
+<script>
+// KI-Import: Auswahl aller erkannten Werte (Trello #31, KADENZ 29.11.2026)
+function kiAuswahl(modus) {
+  document.querySelectorAll('.rc').forEach(function (c) {
+    var rot = c.closest('tr') && c.closest('tr').dataset.rot === '1';
+    c.checked = (modus === 'alle') || (modus === 'gruen' && !rot);
+  });
+  kiAuswahlZaehlen();
+}
+function kiAuswahlZaehlen() {
+  var alle = document.querySelectorAll('.rc');
+  if (!alle.length) return;
+  var an = 0, rotAn = 0;
+  alle.forEach(function (c) {
+    if (c.checked) { an++; if (c.closest('tr') && c.closest('tr').dataset.rot === '1') rotAn++; }
+  });
+  var kopf = document.getElementById('selectAll');
+  if (kopf) { kopf.checked = an === alle.length; kopf.indeterminate = an > 0 && an < alle.length; }
+  var z = document.getElementById('kiAuswahlZahl');
+  if (z) z.textContent = an + ' von ' + alle.length + ' ausgewählt';
+  var w = document.getElementById('kiAuswahlWarnung');
+  if (w) {
+    w.style.display = rotAn ? 'block' : 'none';
+    w.textContent = rotAn ? (rotAn === 1 ? '1 rot markierter Wert ist ausgewählt.' : rotAn + ' rot markierte Werte sind ausgewählt.') +
+      ' Bitte Wert und Einheit vor dem Speichern mit dem Befund abgleichen.' : '';
+  }
+}
+document.addEventListener('DOMContentLoaded', kiAuswahlZaehlen);
+</script>
 </body>
 </html>
