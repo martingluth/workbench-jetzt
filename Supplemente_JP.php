@@ -18,6 +18,7 @@ error_reporting(E_ALL);
 ini_set('display_errors', 0);
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/dokumentname_jp.php';
 
 $GLOBALS['db_fehler'] = null;
 
@@ -173,10 +174,17 @@ if ($client_id && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['plan']
         if (substr($inhalt, 0, 4) !== '%PDF') {
             $error = 'Bitte nur PDF-Dateien hochladen.';
         } else {
-            $orig = preg_replace('/[^a-zA-Z0-9_\-\.]/', '_', $f['name']);
-            $name = preg_match('/^\d{4}-\d{2}-\d{2}_/', $orig) ? $orig : date('Y-m-d') . '_' . $orig;
+            // Einheitlicher Name: Kunde, Supplementplan, Datum (Trello A2, KADENZ 29.11.2026).
+            // Gibt es den Namen am selben Tag schon, wird _2, _3 ... angehaengt statt zu ueberschreiben.
+            $basisName = dokumentName($client_name, 'Supplementplan', date('Y-m-d'), 'pdf');
             $code = null;
-            if (planHochladen($inhalt, $client_id, $name, $code)) {
+            $ok   = false;
+            for ($n = 1; $n <= 9 && !$ok; $n++) {
+                $name = $n === 1 ? $basisName : preg_replace('/\.pdf$/', '_' . $n . '.pdf', $basisName);
+                $ok   = planHochladen($inhalt, $client_id, $name, $code);
+                if (!$ok && !in_array($code, array(400, 409), true)) break;
+            }
+            if ($ok) {
                 $msg = 'Plan gespeichert: ' . $name;
                 $tab = 'verlauf';
             } elseif (in_array($code, array(400, 409), true) && in_array($client_id . '/' . $name, planDateien($client_id), true)) {

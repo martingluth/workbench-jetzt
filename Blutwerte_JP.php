@@ -10,6 +10,7 @@ ini_set('display_errors', 0);
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/system_hinweise.php';
 require_once __DIR__ . '/autosave_jp.php';
+require_once __DIR__ . '/dokumentname_jp.php';
 
 
 set_time_limit(120);  // 2 Minuten Zeit
@@ -433,6 +434,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pdf_confirm']) && $cl
     $saved            = 0;
     $skipped          = 0;
     $storage_path_ref = $_POST['storage_path'] ?? null;
+
+    // A2: Befund nach Name, Dokumentart und Abnahmedatum benennen (Trello A2, KADENZ 29.11.2026).
+    // Nicht umbenennen, wenn schon Werte auf den alten Namen verweisen (Archiv-Zuordnung bliebe sonst haengen).
+    if ($storage_path_ref && $client_name !== '' && strpos($storage_path_ref, $client_id . '/') === 0) {
+        $gewaehlteDaten = [];
+        foreach ($_POST['values'] ?? [] as $i => $v) {
+            if (isset($_POST['save'][$i])) $gewaehlteDaten[] = $_POST['dates'][$i] ?? '';
+        }
+        if ($gewaehlteDaten) {
+            $altName = basename($storage_path_ref);
+            $verknuepft = supabase('GET', 'blood_values?client_id=eq.' . urlencode($client_id)
+                . '&notes=eq.' . rawurlencode('KI-Import · ' . $altName) . '&select=id&limit=1');
+            if (empty($verknuepft)) {
+                $neuName = dokumentName($client_name, 'Blutwerte', dokHaeufigstesDatum($gewaehlteDaten),
+                    pathinfo($altName, PATHINFO_EXTENSION) ?: 'pdf');
+                $neuPfad = dokStorageUmbenennen('labor-befunde', $storage_path_ref, $neuName);
+                if ($neuPfad !== null) $storage_path_ref = $neuPfad;
+            }
+        }
+    }
 
     // Bestehende Werte für diesen Kunden laden zum Duplikat-Check
     $existing = supabase('GET', 'blood_values?client_id=eq.' . urlencode($client_id)
