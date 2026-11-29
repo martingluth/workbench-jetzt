@@ -80,34 +80,20 @@
 </div>
 
 <script>
-// ── Supabase ────────────────────────────────────────────────
-const SUPABASE_URL = 'https://isxrfcqkdlmkkypmczrx.supabase.co';
-const SUPABASE_KEY = 'DEV_ANON_KEY_FEHLT';
-
-async function sbGet(path) {
-    const r = await fetch(SUPABASE_URL + '/rest/v1/' + path, {
-        headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY }
-    });
-    return r.json();
-}
-
-async function sbPost(path, body) {
-    const r = await fetch(SUPABASE_URL + '/rest/v1/' + path, {
+// ── Datenbank ueber den Server (feedback_api.php), kein Schluessel im Browser (KADENZ 29.11.2026, Trello #34)
+async function api(aktion, daten) {
+    const r = await fetch('feedback_api.php', {
         method: 'POST',
-        headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': 'Bearer ' + SUPABASE_KEY,
-            'Content-Type': 'application/json',
-            'Prefer': 'return=representation'
-        },
-        body: JSON.stringify(body)
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({ aktion: aktion }, daten || {}))
     });
     return r.json();
 }
 
 // Kunden laden
 async function loadClients() {
-    const clients = await sbGet('clients?select=id,full_name&active=eq.true&order=full_name');
+    const clients = await api('kunden');
+    if (!Array.isArray(clients)) { alert('Die Kundenliste konnte nicht geladen werden.'); return; }
     const sel = document.getElementById('clientSelect');
     clients.forEach(c => {
         const o = document.createElement('option');
@@ -274,13 +260,15 @@ config.forEach((item, i) => {
                 ✕ löschen
             </button>
         </div>
-        <div class="flex flex-wrap">
+        <div class="flex flex-wrap" style="align-items:center">
             ${item.o.map((opt, optIdx) => `
                 <label class="radio-container">${opt}
                     <input type="radio" name="topic-${i}" value="${optIdx}">
                     <span class="checkmark"></span>
                 </label>
             `).join('')}
+            <input type="text" id="kommentar-${i}" class="kommentar-feld" placeholder="Kommentar (optional)"
+                style="flex:1;min-width:220px;margin-top:4px;padding:6px 12px;border:1px solid #e2e8f0;border-radius:9999px;font-size:14px;color:#334155">
         </div>`;
     container.appendChild(card);
 });
@@ -335,6 +323,13 @@ function clearTopic(i) {
     document.querySelectorAll(`input[name="topic-${i}"]`).forEach(r => {
         r.checked = false;
     });
+    const k = document.getElementById(`kommentar-${i}`);
+    if (k) k.value = '';
+}
+// Kommentar zum Wert (Trello #34)
+function kommentarZu(i) {
+    const k = document.getElementById(`kommentar-${i}`);
+    return k ? k.value.trim() : '';
 }
 
 
@@ -396,15 +391,7 @@ async function updateMassnahmeStatus(i, status) {
     const id = massnahmenIds[i];
     if (!id) return;
 
-    await fetch(SUPABASE_URL + '/rest/v1/client_massnahmen?id=eq.' + id, {
-        method: 'PATCH',
-        headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': 'Bearer ' + SUPABASE_KEY,
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ status })
-    });
+    await api('massnahme_status', { id: id, status: status });
 }
 
 
@@ -413,9 +400,8 @@ async function loadLastMassnahmen() {
     const clientId = params.get('client') || document.getElementById('clientSelect').value;
     if (!clientId) return;
 
-    const massnahmen = await sbGet(
-    'client_massnahmen?client_id=eq.' + clientId + '&select=id,massnahme,stufe,status,due_date'
-);
+    const massnahmen = await api('massnahmen', { client_id: clientId });
+    if (!Array.isArray(massnahmen)) return;
 
 
         
@@ -514,7 +500,8 @@ async function generateReport() {
             const feedback = item.f[idx];
             const link = (item.l && item.l[idx]) ? item.l[idx] : "";
 
-            reportItems.push({ category: item.g, topic: item.t, option_value: optionText, feedback, video_link: link || null });
+            const kommentar = kommentarZu(i);
+            reportItems.push({ category: item.g, topic: item.t, option_value: optionText, feedback, video_link: link || null, kommentar: kommentar || null });
 
             if (item.g !== currentGroup) {
                 currentGroup = item.g;
@@ -525,6 +512,7 @@ async function generateReport() {
                 y += 12;
             }
             liveTxt += `• ${item.t}: ${optionText}\n`;
+            if (kommentar) liveTxt += `  ${kommentar}\n`;
             if (link && link.trim() !== "" && videoContainer) {
                 const linkWrap = document.createElement('div');
                 linkWrap.className = "text-sm text-[#CEB290] font-mono break-all mb-2";
@@ -536,6 +524,11 @@ async function generateReport() {
             doc.setFont("helvetica", "normal"); doc.setTextColor(80, 80, 80);
             doc.text(feedback, 75, y);
             if (link) { y += 5; doc.setFontSize(8); doc.setTextColor(206, 178, 144); doc.text(link, 75, y); }
+            if (kommentar) {
+                doc.setFontSize(9); doc.setFont("helvetica", "italic"); doc.setTextColor(100, 100, 100);
+                doc.splitTextToSize(kommentar, 115).forEach(line => { y += 5; if (y > 280) { doc.addPage(); y = 30; } doc.text(line, 75, y); });
+                doc.setFont("helvetica", "normal");
+            }
             y += 10;
             if (y > 275) { doc.addPage(); y = 30; }
         }
@@ -548,7 +541,8 @@ async function generateReport() {
         if (checked && item.g === "Allgemeine Daten") {
             const idx = checked.value;
             const feedback = item.f[idx];
-            reportItems.push({ category: 'Allgemeine Daten', topic: item.t, option_value: item.o[idx], feedback, video_link: null });
+            const kommentar = kommentarZu(i);
+            reportItems.push({ category: 'Allgemeine Daten', topic: item.t, option_value: item.o[idx], feedback, video_link: null, kommentar: kommentar || null });
             if (!generalHeaderAdded) {
                 liveTxt += `\nFür die nächste Woche bitte beachten:\n`;
                 generalHeaderAdded = true;
@@ -558,8 +552,14 @@ async function generateReport() {
                 y += 10;
             }
             liveTxt += `• ${feedback}\n`;
+            if (kommentar) liveTxt += `  ${kommentar}\n`;
             doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(80, 80, 80);
             doc.text(feedback, 20, y);
+            if (kommentar) {
+                doc.setFontSize(9); doc.setFont("helvetica", "italic"); doc.setTextColor(100, 100, 100);
+                doc.splitTextToSize(kommentar, 165).forEach(line => { y += 5; if (y > 280) { doc.addPage(); y = 30; } doc.text(line, 20, y); });
+                doc.setFont("helvetica", "normal");
+            }
             y += 8;
             if (y > 280) { doc.addPage(); y = 30; }
         }
@@ -610,20 +610,13 @@ async function generateReport() {
     
    // Automatisch speichern
    if (clientId) {
-        const reports = await sbPost('client_reports', {
+        const erg = await api('report_speichern', {
             client_id:   clientId,
-            report_date: new Date().toISOString().split('T')[0],
-            report_text: liveTxt
-        });
-        const reportId = reports[0]?.id;
-        if (reportId) {
-            if (reportItems.length > 0) {
-                await sbPost('client_report_items', reportItems.map(it => ({ ...it, report_id: reportId })));
-            }
-            if (reportMassnahmen.length > 0) {
-                await sbPost('client_report_massnahmen', reportMassnahmen.map(m => ({ ...m, report_id: reportId })));
-            }
-        }
+            report_text: liveTxt,
+            items:       reportItems,
+            massnahmen:  reportMassnahmen
+        }).catch(function () { return { ok: false }; });
+        if (!erg || !erg.ok) alert('Der Bericht wurde erstellt, aber nicht vollständig gespeichert. Bitte Martin Bescheid geben.');
         document.getElementById('saveClientName').textContent = clientName;
         document.getElementById('save-area').classList.remove('hidden');
     }
