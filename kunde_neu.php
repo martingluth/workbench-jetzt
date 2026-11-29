@@ -114,21 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-/**
- * Die sieben Programme und ihre Farben.
- * Muss mit Kundenuebersicht_JP.php und save_program.php uebereinstimmen.
- */
-function programme(): array {
-    return array(
-        'CEO+'             => '#1E3A8A',
-        'CEO'              => '#3B82F6',
-        'Business'         => '#0D9488',
-        'Female Lifestyle' => '#DB2777',
-        'Prime Lifestyle'  => '#D97706',
-        'Team'             => '#16A34A',
-        'Sonstige'         => '#6B7280'
-    );
-}
+require_once __DIR__ . '/programme_jp.php'; // Programme und Farben (KADENZ 29.11.2026, Trello #28)
 
 function val(string $key, array $data): string {
     return htmlspecialchars($data[$key] ?? '');

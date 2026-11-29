@@ -9,15 +9,8 @@ require_once __DIR__ . '/config.php';
 
 header('Content-Type: application/json');
 
-$erlaubt = array(
-    'CEO+',
-    'CEO',
-    'Business',
-    'Female Lifestyle',
-    'Prime Lifestyle',
-    'Team',
-    'Sonstige'
-);
+require_once __DIR__ . '/programme_jp.php';
+$erlaubt = array_keys(programme()); // Liste in programme_jp.php (KADENZ 29.11.2026, Trello #28)
 
 $roh   = file_get_contents('php://input');
 $daten = json_decode($roh, true);

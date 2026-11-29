@@ -3,6 +3,7 @@ date_default_timezone_set('Europe/Berlin');
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/system_hinweise.php';
 require_once __DIR__ . '/hubspot_notes.php';
+require_once __DIR__ . '/programme_jp.php';
 
 $GLOBALS['db_fehler'] = '';
 
@@ -49,26 +50,27 @@ function sbPatch(string $path, array $body): array {
     curl_close($ch);
     return json_decode($r, true) ?? [];
 }
+// Faellige Kuendigungen anwenden (Trello #37). Fehler werden ignoriert, die Seite laedt trotzdem.
+function sbRpcStill(string $fn): void {
+    $ch = curl_init(SUPABASE_URL . '/rest/v1/rpc/' . $fn);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+    curl_setopt($ch, CURLOPT_POST, true);
+    curl_setopt($ch, CURLOPT_POSTFIELDS, '{}');
+    curl_setopt($ch, CURLOPT_HTTPHEADER, [
+        'apikey: ' . SUPABASE_ANON_KEY,
+        'Authorization: Bearer ' . SUPABASE_ANON_KEY,
+        'Content-Type: application/json',
+    ]);
+    curl_exec($ch);
+    curl_close($ch);
+}
 function initials(string $n): string {
     $p = explode(' ', trim($n));
     return strtoupper(substr($p[0],0,1) . (isset($p[1]) ? substr($p[1],0,1) : ''));
 }
 
-/**
- * Die sieben Programme und ihre Farben.
- * Reihenfolge bestimmt auch die Reihenfolge im Auswahlfeld.
- */
-function programme(): array {
-    return array(
-        'CEO+'             => '#1E3A8A',
-        'CEO'              => '#3B82F6',
-        'Business'         => '#0D9488',
-        'Female Lifestyle' => '#DB2777',
-        'Prime Lifestyle'  => '#D97706',
-        'Team'             => '#16A34A',
-        'Sonstige'         => '#6B7280'
-    );
-}
+// Programme und Farben: programme_jp.php (KADENZ 29.11.2026, Trello #28)
 
 function programFarbe(?string $p): string {
     $liste = programme();
@@ -174,7 +176,8 @@ if (($_POST['action'] ?? '') === 'refresh_hubspot' && $client_id) {
 }
 
 // ── Daten laden ──────────────────────────────────────────────
-$clients   = sb('clients?select=id,full_name,birthdate,lead_source,active,hubspot_deal_id,hubspot_notes,hubspot_notes_updated_at,coach_notes,start_date,ziele,ziele_updated_at,feld1_allgemein,feld2_unvertraeglichkeiten,feld3_gesundheit,feld4_medikamente,feld5_supplemente,feld1_edited,feld2_edited,feld3_edited,feld4_edited,feld5_edited,felder_split_at,gender,program,blutanalyse_inkl&order=full_name');
+sbRpcStill('kadenz_kuendigungen_anwenden');
+$clients   = sb('clients?select=id,full_name,birthdate,lead_source,active,hubspot_deal_id,hubspot_notes,hubspot_notes_updated_at,coach_notes,start_date,ziele,ziele_updated_at,feld1_allgemein,feld2_unvertraeglichkeiten,feld3_gesundheit,feld4_medikamente,feld5_supplemente,feld1_edited,feld2_edited,feld3_edited,feld4_edited,feld5_edited,felder_split_at,gender,program,blutanalyse_inkl,gekuendigt_zum,program_vor_kuendigung&order=full_name');
 $client    = null;
 $bw_tiles  = [];
 $bw_count  = 0;
@@ -589,6 +592,15 @@ body{font-family:system-ui,sans-serif;font-size:14px;color:#1a1a1a;background:#f
           <option value="nein"<?= $blutWert === 'nein' ? ' selected' : '' ?>>Blutanalyse nein</option>
         </select>
         <span id="blutMsg" style="font-size:12px;margin-left:7px;display:none"></span>
+        <?php if (!empty($client['gekuendigt_zum'])):
+          $kDat = date('d.m.Y', strtotime($client['gekuendigt_zum']));
+          $kVorbei = $client['gekuendigt_zum'] <= date('Y-m-d'); ?>
+          <span id="kuendigungPille" title="<?= !empty($client['program_vor_kuendigung']) ? 'Vorher: ' . htmlspecialchars($client['program_vor_kuendigung']) : '' ?>"
+            style="display:inline-block;margin-left:6px;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:600;
+                   color:<?= $kVorbei ? '#555' : '#A32D2D' ?>;background:<?= $kVorbei ? '#E5E5E5' : '#FCE8E8' ?>">
+            <?= $kVorbei ? 'Vertrag beendet ' . $kDat : 'Gekündigt zum ' . $kDat ?>
+          </span>
+        <?php endif; ?>
       </div>
     </div>
     <div class="ch-actions">
@@ -598,6 +610,13 @@ body{font-family:system-ui,sans-serif;font-size:14px;color:#1a1a1a;background:#f
           style="padding:6px 10px;border-radius:8px;border:1px solid #ddd;font-size:13px;font-family:inherit">
         <button onclick="saveStartDatum()" class="btn btn-p" style="padding:6px 12px">Speichern</button>
         <span id="startDatumMsg" style="font-size:12px;color:#1D9E75;display:none">✓</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;margin-right:4px">
+        <span style="font-size:11px;font-weight:600;color:#aaa;text-transform:uppercase;letter-spacing:.06em">Gekündigt zum</span>
+        <input type="date" id="kuendigungInput" value="<?= htmlspecialchars($client['gekuendigt_zum'] ?? '') ?>"
+          style="padding:6px 10px;border-radius:8px;border:1px solid #ddd;font-size:13px;font-family:inherit">
+        <button onclick="saveKuendigung()" class="btn btn-o" style="padding:6px 12px">Speichern</button>
+        <span id="kuendigungMsg" style="font-size:12px;color:#1D9E75;display:none">✓</span>
       </div>
       <a href="Blutwerte_JP.php?client=<?= urlencode($client_id) ?>" class="btn btn-p">+ Blutwert erfassen</a>
       <?php if ($client['hubspot_deal_id']): ?>
@@ -2065,6 +2084,25 @@ async function saveStartDatum() {
         setTimeout(function () { msg.style.display = 'none'; location.reload(); }, 1500);
     } else {
         alert('Das Startdatum konnte nicht gespeichert werden. Bitte noch einmal versuchen.');
+    }
+}
+
+// Kuendigung speichern (Trello #37). Leeres Feld = Kuendigung zuruecknehmen.
+async function saveKuendigung() {
+    const val = document.getElementById('kuendigungInput').value;
+    if (!val && !confirm('Kündigungsdatum entfernen? Ein bereits umgestelltes Programm wird zurückgesetzt.')) return;
+    const r = await fetch('save_kuendigung.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client_id: '<?= addslashes($client_id) ?>', gekuendigt_zum: val })
+    });
+    const d = await r.json().catch(function () { return { ok: false }; });
+    if (d.ok) {
+        const msg = document.getElementById('kuendigungMsg');
+        msg.style.display = 'inline';
+        setTimeout(function () { location.reload(); }, 800);
+    } else {
+        alert('Das Kündigungsdatum konnte nicht gespeichert werden. Bitte noch einmal versuchen.');
     }
 }
 
