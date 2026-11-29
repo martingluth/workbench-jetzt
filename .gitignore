@@ -1,0 +1,9 @@
+# Nie ins Repo: Zugangsdaten und Server-Konfiguration
+config.php
+.env
+*.env
+.htaccess
+.htpasswd
+*.bak
+*.zip
+.DS_Store
