@@ -9,6 +9,7 @@ ini_set('display_errors', 0);
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/system_hinweise.php';
+require_once __DIR__ . '/autosave_jp.php';
 
 
 set_time_limit(120);  // 2 Minuten Zeit
@@ -1097,6 +1098,7 @@ function saveBloodNote() {
   .then(r => r.json())
   .then(d => {
     if (d.ok) {
+      if (window.wbEntwurfLoeschen) wbEntwurfLoeschen('bloodNoteNewTA');
       location.reload();
     } else {
       btn.textContent = 'Fehler!';
@@ -1250,5 +1252,6 @@ if (!file || !allowed.includes(file.type)) {
   });
 }
 </script>
+<?php autosaveJP($client_id ?? '', [], ['bloodNoteNewTA'], [['prefix' => 'bnedit-', 'url' => 'edit_blood_note.php']]); // Trello #32 ?>
 </body>
 </html>

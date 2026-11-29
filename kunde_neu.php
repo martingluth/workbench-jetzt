@@ -433,5 +433,20 @@ document.querySelector('[name="full_name"]').addEventListener('blur', function()
   if (!dn.value) dn.value = this.value;
 });
 </script>
+<script>
+// Warnung beim Verlassen mit ungespeicherten Aenderungen (Trello #32, KADENZ 29.11.2026)
+(function () {
+  var form = document.querySelector('form[method="POST"]');
+  if (!form) return;
+  var geaendert = false;
+  form.addEventListener('input', function () { geaendert = true; });
+  form.addEventListener('change', function () { geaendert = true; });
+  form.addEventListener('submit', function () { geaendert = false; });
+  window.addEventListener('beforeunload', function (e) {
+    if (!geaendert) return;
+    e.preventDefault(); e.returnValue = '';
+  });
+})();
+</script>
 </body>
 </html>

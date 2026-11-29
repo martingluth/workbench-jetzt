@@ -9,6 +9,7 @@
  */
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/autosave_jp.php';
 
 $GLOBALS['db_fehler'] = null;
 
@@ -234,6 +235,7 @@ function saveCgmNote() {
   .then(function (r) { return r.json(); })
   .then(function (d) {
     if (d.ok) {
+      if (window.wbEntwurfLoeschen) wbEntwurfLoeschen('cgmNoteNewTA');
       location.reload();
     } else {
       btn.textContent = 'Fehler!';
@@ -335,5 +337,6 @@ function initCgmClamps() {
 }
 window.addEventListener('load', initCgmClamps);
 </script>
+<?php autosaveJP($client_id ?? '', [], ['cgmNoteNewTA'], [['prefix' => 'cgmedit-', 'url' => 'edit_cgm_note.php']]); // Trello #32 ?>
 </body>
 </html>

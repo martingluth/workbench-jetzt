@@ -4,6 +4,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/system_hinweise.php';
 require_once __DIR__ . '/hubspot_notes.php';
 require_once __DIR__ . '/programme_jp.php';
+require_once __DIR__ . '/autosave_jp.php';
 
 $GLOBALS['db_fehler'] = '';
 
@@ -2161,135 +2162,19 @@ async function saveBlutanalyse(sel) {
 }
 </script>
 
-<script>
-// ── Automatisches Speichern (Trello #32, KADENZ 29.11.2026) ──────────────
-// Felder mit festem Speicherort (Ziele, Allgemeine Infos, Unvertraeglichkeiten, Gesundheit,
-// Medikamente, NEM-Freitext) speichern 2,5 Sekunden nach dem letzten Tippen und beim Verlassen
-// des Feldes. Beim Schliessen oder Neuladen der Seite wird Ausstehendes noch abgeschickt.
-// Neue Coaching- und CGM-Notizen werden nicht automatisch angelegt (sonst Doppel-Eintraege),
-// sondern als Entwurf im Browser gehalten und beim naechsten Oeffnen wiederhergestellt.
-(function () {
-  var CLIENT = '<?= addslashes($client_id) ?>';
-  if (!CLIENT) return;
-  var WARTEN = 2500;
-
-  var felder = [
-    { ta: 'zieleTA', btn: 'zieleSaveBtn', url: 'save_ziele.php', body: function (v) { return { client_id: CLIENT, ziele: v }; } },
-    { ta: 'feld1TA', btn: 'feld1Btn', url: 'save_feld.php', body: function (v) { return { client_id: CLIENT, feld: 1, wert: v }; } },
-    { ta: 'feld2TA', btn: 'feld2Btn', url: 'save_feld.php', body: function (v) { return { client_id: CLIENT, feld: 2, wert: v }; } },
-    { ta: 'feld3TA', btn: 'feld3Btn', url: 'save_feld.php', body: function (v) { return { client_id: CLIENT, feld: 3, wert: v }; } },
-    { ta: 'feld4TA', btn: 'feld4Btn', url: 'save_feld.php', body: function (v) { return { client_id: CLIENT, feld: 4, wert: v }; } },
-    { ta: 'nemTA',   btn: 'nemBtn',   url: 'save_onboarding_answer.php', body: function (v) { return { client_id: CLIENT, question_key: 'nahrungsergaenzungsmittel', wert: v }; } }
-  ];
-
-  function uhrzeit() {
-    return new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  }
-
-  felder.forEach(function (f) {
-    var ta = document.getElementById(f.ta);
-    if (!ta) return;
-    f.el = ta;
-    f.gespeichert = ta.value;
-    f.timer = null;
-    f.status = document.createElement('span');
-    f.status.style.cssText = 'font-size:11px;color:#aaa;margin-left:10px';
-    var btn = document.getElementById(f.btn);
-    if (btn && btn.parentNode) btn.parentNode.insertBefore(f.status, btn.nextSibling);
-
-    f.speichern = function () {
-      clearTimeout(f.timer); f.timer = null;
-      var wert = ta.value;
-      if (wert === f.gespeichert) return;
-      f.status.textContent = 'speichert…'; f.status.style.color = '#aaa';
-      fetch(f.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(f.body(wert)) })
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          if (d && d.ok) {
-            f.gespeichert = wert;
-            f.status.textContent = 'automatisch gespeichert ' + uhrzeit(); f.status.style.color = '#1D9E75';
-          } else {
-            f.status.textContent = 'nicht gespeichert, bitte auf Speichern klicken'; f.status.style.color = '#A32D2D';
-          }
-        })
-        .catch(function () {
-          f.status.textContent = 'nicht gespeichert, bitte auf Speichern klicken'; f.status.style.color = '#A32D2D';
-        });
-    };
-
-    ta.addEventListener('input', function () {
-      f.status.textContent = 'Änderung noch nicht gespeichert'; f.status.style.color = '#BA7517';
-      clearTimeout(f.timer);
-      f.timer = setTimeout(f.speichern, WARTEN);
-    });
-    ta.addEventListener('blur', function () { if (ta.value !== f.gespeichert) f.speichern(); });
-    // Manuelles Speichern: kein doppelter Auto-Aufruf
-    if (btn) btn.addEventListener('click', function () {
-      clearTimeout(f.timer); f.timer = null; f.gespeichert = ta.value; f.status.textContent = '';
-    });
-  });
-
-  // Beim Verlassen der Seite Ausstehendes noch abschicken
-  function ausstehendAbschicken() {
-    felder.forEach(function (f) {
-      if (!f.el || f.el.value === f.gespeichert) return;
-      try {
-        var blob = new Blob([JSON.stringify(f.body(f.el.value))], { type: 'application/json' });
-        if (navigator.sendBeacon(f.url, blob)) f.gespeichert = f.el.value;
-      } catch (e) {}
-    });
-  }
-  window.addEventListener('pagehide', ausstehendAbschicken);
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') ausstehendAbschicken(); });
-
-  // Entwuerfe fuer neue Notizen (nur in diesem Browser, 14 Tage)
-  var ENTWURF_TAGE = 14;
-  function schluessel(id) { return 'wb_entwurf_' + CLIENT + '_' + id; }
-  window.wbEntwurfLoeschen = function (id) { try { localStorage.removeItem(schluessel(id)); } catch (e) {} };
-
-  ['coachNoteNewTA', 'cgmNoteNewTA'].forEach(function (id) {
-    var ta = document.getElementById(id);
-    if (!ta) return;
-    var hinweis = document.createElement('div');
-    hinweis.style.cssText = 'font-size:11px;color:#aaa;margin-top:4px';
-    ta.parentNode.insertBefore(hinweis, ta.nextSibling);
-    try {
-      var roh = localStorage.getItem(schluessel(id));
-      if (roh) {
-        var e = JSON.parse(roh);
-        var alt = (Date.now() - (e.ts || 0)) > ENTWURF_TAGE * 864e5;
-        if (alt || !e.t) {
-          localStorage.removeItem(schluessel(id));
-        } else if (!ta.value.trim()) {
-          ta.value = e.t;
-          var dt = new Date(e.ts);
-          hinweis.innerHTML = 'Nicht gespeicherter Entwurf vom ' + dt.toLocaleDateString('de-DE') + ' ' +
-            dt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) +
-            ' wiederhergestellt. Mit „Eintrag speichern“ übernehmen oder <a href="#" style="color:#A32D2D">verwerfen</a>.';
-          hinweis.style.color = '#BA7517';
-          hinweis.querySelector('a').addEventListener('click', function (ev) {
-            ev.preventDefault(); ta.value = ''; wbEntwurfLoeschen(id); hinweis.textContent = '';
-          });
-        }
-      }
-    } catch (e) {}
-    var t = null;
-    ta.addEventListener('input', function () {
-      clearTimeout(t);
-      t = setTimeout(function () {
-        try {
-          if (ta.value.trim()) {
-            localStorage.setItem(schluessel(id), JSON.stringify({ t: ta.value, ts: Date.now() }));
-            hinweis.textContent = 'Entwurf in diesem Browser gesichert ' + uhrzeit() + ', noch nicht gespeichert';
-            hinweis.style.color = '#aaa';
-          } else {
-            wbEntwurfLoeschen(id); hinweis.textContent = '';
-          }
-        } catch (e) {}
-      }, 800);
-    });
-  });
-})();
-</script>
+<?php
+// Automatisches Speichern (Trello #32, KADENZ 29.11.2026)
+autosaveJP($client_id ?? '', [
+  ['ta' => 'zieleTA', 'btn' => 'zieleSaveBtn', 'url' => 'save_ziele.php', 'wert' => 'ziele'],
+  ['ta' => 'feld1TA', 'btn' => 'feld1Btn', 'url' => 'save_feld.php', 'wert' => 'wert', 'extra' => ['feld' => 1]],
+  ['ta' => 'feld2TA', 'btn' => 'feld2Btn', 'url' => 'save_feld.php', 'wert' => 'wert', 'extra' => ['feld' => 2]],
+  ['ta' => 'feld3TA', 'btn' => 'feld3Btn', 'url' => 'save_feld.php', 'wert' => 'wert', 'extra' => ['feld' => 3]],
+  ['ta' => 'feld4TA', 'btn' => 'feld4Btn', 'url' => 'save_feld.php', 'wert' => 'wert', 'extra' => ['feld' => 4]],
+  ['ta' => 'nemTA', 'btn' => 'nemBtn', 'url' => 'save_onboarding_answer.php', 'wert' => 'wert', 'extra' => ['question_key' => 'nahrungsergaenzungsmittel']],
+], ['coachNoteNewTA', 'cgmNoteNewTA'], [
+  ['prefix' => 'cnedit-', 'url' => 'edit_coaching_note.php'],
+  ['prefix' => 'cgmedit-', 'url' => 'edit_cgm_note.php'],
+]);
+?>
 </body>
 </html>
