@@ -942,6 +942,10 @@ body{font-family:system-ui,sans-serif;font-size:14px;color:#1a1a1a;background:#f
       <div>
         <button class="btn btn-p" id="suppBtn" style="font-size:12px;padding:7px 14px" onclick="suppAnlegen()">Hinzufügen</button>
       </div>
+      <div>
+        <button class="btn btn-o" id="basisNemBtn" style="font-size:12px;padding:7px 14px" onclick="basisNemUebernehmen()"
+          title="Legt die Basis-Supplementierung (PDF Fabian, 24.11.2026) in einem Schritt an. Bereits aktive Präparate werden übersprungen.">Basis-NEM übernehmen</button>
+      </div>
     </div>
     <div style="margin-top:6px">
       <input type="text" id="suppKommentar" style="font-size:13px;padding:6px 8px;width:100%;max-width:520px" placeholder="Kommentar zur Änderung, erscheint später im Verlauf">
@@ -1858,6 +1862,81 @@ var SUPP_PRESETS = [
   {muster: /glutamin/i, label: 'Preset: 30 g (15 g morgens + 15 g mittags)',
    eintraege: [{text: '15 g', zeit: 'morgens'}, {text: '15 g', zeit: 'mittags'}]}
 ];
+
+// ── A5: Basis-NEM mit einem Klick (Trello #47, KADENZ 29.11.2026) ──────────
+// Quelle: PDF "NEM Übersicht JETZT Performance, Evidenzbasierte Basis-Supplementierung"
+// von Fabian (Drive 261124_Basis-Supplementierung.pdf). Spannen bleiben Spannen, wie in der A4-Dosisliste.
+// VORLAEUFIG bis Fabian die Rueckfragen vom 24.11. beantwortet hat (Trello A5).
+// Zuordnung zum Katalog ueber das Muster, ohne Treffer wird der Name als freier Eintrag angelegt.
+var BASIS_NEM = [
+  {muster: /omega/i,                      name: 'Omega 3',               text: '4.000 mg EPA + DHA (erste 3 Monate, danach 2.000 mg)', zeit: 'zum Essen'},
+  {muster: /zink/i,                       name: 'Zink',                  text: '12-20 mg',                         zeit: ''},
+  {muster: /b[\s-]*(vitamin)?[\s-]*komplex|vitamin\s*b\s*komplex/i, name: 'B-Vitamin Komplex', text: 'laut Hersteller', zeit: 'morgens'},
+  {muster: /vitamin\s*d/i,                name: 'Vitamin D3 + K2',       text: '1.000-2.000 IE Vitamin D3 + K2',  zeit: ''},
+  {muster: /kreatin|creatin/i,            name: 'Kreatin',               text: '3-10 g',                           zeit: ''},
+  {muster: /^(?!.*threonat).*magnesium/i, name: 'Magnesium Komplex',     text: '250 mg',                           zeit: ''},
+  {muster: /threonat/i,                   name: 'Magnesium L-Threonat',  text: '150 mg',                           zeit: ''},
+  {muster: /glutamin/i,                   name: 'L-Glutamin',            text: '15-20 g (Anfangsphase 3-6 Wochen)', zeit: 'morgens'},
+  {muster: /glutamin/i,                   name: 'L-Glutamin',            text: '15-20 g (Anfangsphase 3-6 Wochen)', zeit: 'mittags', zweiter: true}
+];
+var SUPP_KATALOG = <?= json_encode(array_map(function ($k) { return ['id' => $k['id'], 'name' => $k['name']]; }, $supp_katalog), JSON_UNESCAPED_UNICODE) ?>;
+
+function basisNemKatalogId(muster) {
+  for (var i = 0; i < SUPP_KATALOG.length; i++) {
+    if (muster.test(SUPP_KATALOG[i].name)) return SUPP_KATALOG[i].id;
+  }
+  return '';
+}
+
+function basisNemUebernehmen(ohneRueckfrage) {
+  if (suppLaeuft) return;
+  if (!ohneRueckfrage && !confirm('Basis-NEM anlegen? ' + BASIS_NEM.length + ' Einträge laut PDF Basis-Supplementierung. Bereits aktive Präparate werden übersprungen.')) return;
+  var btn = document.getElementById('basisNemBtn');
+  suppLaeuft = true;
+  if (btn) { btn.disabled = true; btn.textContent = 'Legt an…'; }
+  var idx = 0, neu = 0, uebersprungen = [];
+  function fertig(fehlerText) {
+    suppLaeuft = false;
+    if (fehlerText) {
+      suppHinweis(fehlerText + ' (' + neu + ' angelegt)', true);
+      if (btn) { btn.disabled = false; btn.textContent = 'Basis-NEM übernehmen'; }
+      return;
+    }
+    suppHinweis(neu + ' angelegt' + (uebersprungen.length ? ', übersprungen weil schon aktiv: ' + uebersprungen.join(', ') : '') + '.', false);
+    setTimeout(function () { location.reload(); }, neu ? 1200 : 3000);
+  }
+  function naechster() {
+    if (idx >= BASIS_NEM.length) { fertig(''); return; }
+    var e = BASIS_NEM[idx];
+    var katId = basisNemKatalogId(e.muster);
+    var nutzlast = {
+      aktion: 'anlegen',
+      client_id: '<?= addslashes($client_id) ?>',
+      katalog_id: katId,
+      praeparat_freitext: katId ? '' : e.name,
+      menge: '', einheit: '',
+      dosierung_text: e.text,
+      einnahme_zeitpunkt: e.zeit,
+      beginn: '',
+      kommentar: 'Basis-NEM übernommen'
+    };
+    if (e.zweiter) nutzlast.bestaetigt = true;   // zweite Glutamin-Portion ist gewollt
+    fetch('save_supplement.php', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(nutzlast)})
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.ok) { neu++; idx++; naechster(); return; }
+        if (d && d.doppelt) {
+          uebersprungen.push(e.name);
+          idx++;
+          if (BASIS_NEM[idx] && BASIS_NEM[idx].zweiter) idx++;   // zweite Portion nicht ohne die erste
+          naechster(); return;
+        }
+        fertig((d && d.fehler) ? d.fehler : 'Speichern fehlgeschlagen');
+      })
+      .catch(function () { fertig('Verbindung zur Datenbank fehlgeschlagen'); });
+  }
+  naechster();
+}
 
 function suppListeFuer(liste, name) {
   for (var i = 0; i < liste.length; i++) {
