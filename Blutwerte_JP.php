@@ -262,6 +262,11 @@ function extractBloodValues(string $pdfBase64, array $markers, string $mediaType
             ]
         ]]
     ];
+    // Ohne KI-Zugang (z. B. Testumgebung) sauber abbrechen statt mit PHP-Fehler (KADENZ 29.11.2026)
+    if (!defined('CLAUDE_API_KEY') || CLAUDE_API_KEY === '') {
+        $apiFehler = 'Kein KI-Zugang eingerichtet (CLAUDE_API_KEY fehlt in config.php).';
+        return [];
+    }
     $ch = curl_init('https://api.anthropic.com/v1/messages');
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_POST, true);
