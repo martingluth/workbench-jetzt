@@ -173,6 +173,17 @@ function unitScales(): array {
         'bilirubin'          => ['mg/dl' => 1, 'umol/l' => 0.0585, 'mg/l' => 0.1],
         'vitamin_b6'         => ['ug/l' => 1, 'ng/ml' => 1, 'nmol/l' => 0.247, 'ug/dl' => 10, 'ng/l' => 0.001, 'pg/ml' => 0.001],
         'biotin'             => ['ng/l' => 1, 'pg/ml' => 1, 'ng/ml' => 1000, 'ug/l' => 1000, 'pmol/l' => 0.244, 'nmol/l' => 244.3, 'ng/dl' => 10],
+        // Trello #55 Rest (KADENZ 29.11.2026). Quellen: Einheitenregeln im Wiki jetzt-a1-befund-import (12.11.), molare Massen.
+        'erythrocytes'       => ['t/l' => 1, '10^12/l' => 1, 'tpt/l' => 1, 'mio/ul' => 1, '10^6/ul' => 1, '/pl' => 1, '/ul' => 1],
+        'vitamin_b12'        => ['pg/ml' => 1, 'pmol/l' => 1.355],          // B12 1 pmol/l = 1,355 pg/ml
+        'lh_m'               => ['iu/l' => 1, 'miu/ml' => 1],                // mIU/ml = IU/l
+        'lh_w'               => ['iu/l' => 1, 'miu/ml' => 1],
+        'fsh_m'              => ['iu/l' => 1, 'miu/ml' => 1],
+        'fsh_w'              => ['iu/l' => 1, 'miu/ml' => 1],
+        'sodium'             => ['mmol/l' => 1, 'meq/l' => 1, 'mg/l' => 0.0435, 'mg/dl' => 0.435],   // Na 22,99 g/mol
+        'sodium_vb'          => ['mmol/l' => 1, 'meq/l' => 1, 'mg/l' => 0.0435, 'mg/dl' => 0.435],
+        'calcium_vb'         => ['mmol/l' => 1, 'mg/dl' => 0.2495, 'mg/l' => 0.02495, 'meq/l' => 0.5],
+        // Lp(a) bewusst ohne Faktor: nmol/l und mg/dl sind nicht sauber umrechenbar (eigener Marker, Wiki 12.11.)
     ];
 }
 
@@ -182,7 +193,7 @@ function normalizeUnit($u): string {
     $u = str_replace('/liter', '/l', $u);
     // Synonyme mit Faktor 1 (Trello #55, KADENZ 29.11.2026)
     $u = str_replace(',', '.', $u);
-    $u = preg_replace('#^ml/min/1\.73(qm|m2|m²|m\^2)?$#u', 'ml/min', $u);   // eGFR
+    $u = preg_replace('#^ml/min/1\.73(qm|m2|m²|m\^2)?(kof)?$#u', 'ml/min', $u);   // eGFR, auch "1,73 m² KOF"
     $u = preg_replace('#(^|[munp])iu/#', '$1u/', $u);                        // mIU/l = mU/l, IU/L = U/L
     $u = preg_replace('#(^|[munp])e/#', '$1u/', $u);                         // deutsch E = Einheit: µE/ml = µU/ml
     $gleich = array('pg/ml' => 'ng/l', 'ng/ml' => 'ug/l', 'ug/ml' => 'mg/l', 'mg/ml' => 'g/l');  // Masse je Volumen, Faktor 1
