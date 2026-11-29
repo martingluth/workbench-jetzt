@@ -1,0 +1,99 @@
+# Upload nach dev.waytowin.eu (Testumgebung). Nie nach Live.
+# Laeuft bei jedem Push auf einen Branch ausser main und per Knopf (Actions -> "Upload nach dev" -> Run workflow).
+# Secrets (Settings -> Secrets and variables -> Actions), traegt Martin selbst ein:
+#   DEV_FTP_HOST  z. B. 91.132.145.244
+#   DEV_FTP_USER  eigener FTP-Zugang NUR fuer den Ordner dev (nicht der Hauptzugang)
+#   DEV_FTP_PASS
+#   DEV_HTTP_USER / DEV_HTTP_PASS  optional, Login des Server-Popups von dev, fuer den Seitenabruf
+# Live-Zugangsdaten gehoeren NICHT hierher. Live bleibt bei live_deploy.sh auf Martins Mac.
+name: Upload nach dev
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['**.php']
+  workflow_dispatch:
+    inputs:
+      alle:
+        description: 'Alle PHP-Dateien hochladen (sonst nur die Aenderungen gegenueber main)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: dev-upload
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HOST: ${{ secrets.DEV_FTP_HOST }}
+      FU: ${{ secrets.DEV_FTP_USER }}
+      FP: ${{ secrets.DEV_FTP_PASS }}
+      HU: ${{ secrets.DEV_HTTP_USER }}
+      HP: ${{ secrets.DEV_HTTP_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Dateien bestimmen
+        run: |
+          set -euo pipefail
+          [ -n "$HOST" ] && [ -n "$FU" ] && [ -n "$FP" ] || { echo "STOPP: Secrets DEV_FTP_HOST/USER/PASS fehlen"; exit 1; }
+          git fetch -q origin main
+          if [ "${{ inputs.alle }}" = "true" ]; then
+            ls *.php > liste.txt
+          else
+            git diff --name-only --diff-filter=AM origin/main...HEAD -- '*.php' > liste.txt || true
+          fi
+          # nie hochladen: Konfiguration, Dateien in Unterordnern
+          grep -vxE 'config\.php' liste.txt | grep -v '/' > upload.txt || true
+          echo "Dateien:"; cat upload.txt
+          [ -s upload.txt ] || { echo "Keine geaenderten PHP-Dateien."; exit 0; }
+          # Schutz: keine Live-Datenbank, keine Schluessel im Code
+          if grep -lE 'vqbgwpcdrsoogmeeiqja|eyJ[A-Za-z0-9_-]{20,}|sb_secret_|sk-ant-' $(cat upload.txt); then
+            echo "STOPP: Datei enthaelt Live-Adresse oder Schluessel"; exit 1
+          fi
+
+      - name: Sichern und hochladen (nur FTPS)
+        run: |
+          set -euo pipefail
+          [ -s upload.txt ] || exit 0
+          mkdir -p dev_vorher
+          B="ftp://$HOST"
+          curl -sS --fail --ssl-reqd --user "$FU:$FP" "$B/" > /dev/null || { echo "STOPP: FTPS-Login fehlgeschlagen (Zugang, Passwort oder TLS)"; exit 1; }
+          while read -r f; do
+            curl -sS --ssl-reqd --user "$FU:$FP" "$B/$f" -o "dev_vorher/$f" 2>/dev/null || rm -f "dev_vorher/$f"
+            curl -sS --fail --ssl-reqd --user "$FU:$FP" -T "$f" "$B/$f"
+            s=$(curl -sS --ssl-reqd --user "$FU:$FP" "$B/" | awk -v n="$f" '$NF==n{print $5}')
+            l=$(stat -c %s "$f")
+            if [ "$s" = "$l" ]; then echo "dev: $f $l Byte"; else echo "ABWEICHUNG: $f dev $s, lokal $l"; exit 1; fi
+          done < upload.txt
+
+      - name: Stand vorher aufbewahren (7 Tage)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dev-vorher-${{ github.run_number }}
+          path: dev_vorher/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Seiten abrufen
+        run: |
+          set -uo pipefail
+          [ -s upload.txt ] || exit 0
+          [ -n "$HU" ] && [ -n "$HP" ] || { echo "Seitenabruf uebersprungen (DEV_HTTP_USER/PASS fehlen)"; exit 0; }
+          C="0c606e0f-fc10-44cd-9bb1-000c35de69e8"   # Testklient KADENZ Test in waytowin-dev
+          F=0
+          for s in "Kundenuebersicht_JP.php?client=$C" "Blutwerte_JP.php?client=$C" "Supplemente_JP.php?client=$C" "Glukose_JP.php?client=$C" "Supplementkatalog_JP.php" "kunde_neu.php"; do
+            c=$(curl -s -u "$HU:$HP" -o seite.html -w '%{http_code}' "https://dev.waytowin.eu/$s"); n=$(wc -c < seite.html)
+            if [ "$c" = "200" ] && [ "$n" -gt 500 ] && ! grep -qE 'Fatal error|Parse error|Uncaught' seite.html; then echo "ok: ${s%%\?*} ($n Byte)"; else echo "PROBLEM: ${s%%\?*} Status $c, $n Byte"; F=1; fi
+          done
+          rm -f seite.html
+          exit $F
