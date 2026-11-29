@@ -89,8 +89,25 @@ function autosaveJP(string $clientId, array $felder = [], array $entwuerfe = [],
     var pruefe = function () {
       CFG.bearbeiten.forEach(function (c) {
         document.querySelectorAll('textarea[id^="' + c.prefix + '"]').forEach(function (ta) {
+          if (ta.dataset.wbAuto) return;
           var id = ta.id.substring(c.prefix.length);
-          verbinde(ta, c.url, function (v) { return { note_id: id, note_text: v.trim() }; }, ta, true);
+          var original = ta.value;
+          var body = function (v) { return { note_id: id, note_text: v.trim() }; };
+          var f = verbinde(ta, c.url, body, ta, true);
+          // "Abbrechen" stellt den urspruenglichen Text wieder her, auch wenn schon automatisch gespeichert wurde
+          var knoepfe = ta.parentNode ? ta.parentNode.querySelectorAll('button') : [];
+          knoepfe.forEach(function (b) {
+            if (b.textContent.trim() !== 'Abbrechen' || b.dataset.wbAbbrechen) return;
+            b.dataset.wbAbbrechen = '1';
+            b.addEventListener('click', function () {
+              if (!f) return;
+              clearTimeout(f.timer); f.timer = null;
+              if (f.gespeichert !== original && original.trim()) {
+                try { navigator.sendBeacon(c.url, new Blob([JSON.stringify(body(original))], { type: 'application/json' })); } catch (e) {}
+              }
+              ta.value = original; f.gespeichert = original;
+            }, true);
+          });
         });
       });
     };
