@@ -144,6 +144,20 @@ textarea{resize:vertical}
 </div>
 
 <script>
+// Warnung beim Verlassen mit ungespeicherten Katalog-Aenderungen (Trello #32, KADENZ 29.11.2026).
+// Bewusst kein Autospeichern: Der Katalog wirkt auf die Plaene aller Klienten.
+var katalogGeaendert = {};
+document.addEventListener('input', function (e) {
+  var f = e.target.closest ? e.target.closest('[id^="form-"]') : null;
+  if (!f) return;
+  var id = f.id.substring(5);
+  katalogGeaendert[id] = true;
+  var fe = f.querySelector('.fehl');
+  if (fe && !fe.textContent) { fe.textContent = 'Änderung noch nicht gespeichert'; fe.style.color = '#BA7517'; }
+});
+window.addEventListener('beforeunload', function (e) {
+  for (var k in katalogGeaendert) if (katalogGeaendert[k]) { e.preventDefault(); e.returnValue = ''; return; }
+});
 function toggleForm(id){ document.getElementById('form-'+id).classList.toggle('offen'); }
 function post(body, cb){
   fetch('/save_supplementkatalog.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
@@ -156,8 +170,8 @@ function speichern(id){
   ['name','kategorie','einheit','marker_key','dosis_optimal','dosis_suboptimal','dosis_mangel','einnahme_hinweis','interne_notiz','quelle'].forEach(function(n){
     body[n] = f.querySelector('[name="'+n+'"]').value;
   });
-  var fe = f.querySelector('.fehl'); fe.textContent='';
-  post(body, function(r){ if(r.ok){ location.reload(); } else { fe.textContent = r.fehler || 'Speichern fehlgeschlagen'; } });
+  var fe = f.querySelector('.fehl'); fe.textContent=''; fe.style.color='';
+  post(body, function(r){ if(r.ok){ katalogGeaendert[id] = false; location.reload(); } else { fe.textContent = r.fehler || 'Speichern fehlgeschlagen'; } });
 }
 function setAktiv(id, aktiv, name){
   var t = aktiv ? name+' wieder aktivieren?' : name+' deaktivieren? Es erscheint dann nicht mehr in der Auswahl. Bestehende Pläne bleiben unverändert.';
