@@ -537,6 +537,12 @@ body{font-family:system-ui,sans-serif;font-size:14px;color:#1a1a1a;background:#f
         <div class="cn"><?= htmlspecialchars($c['full_name']) ?></div>
         <div class="cs">
           <?= $act ? '<span class="ba">Aktiv</span>' : '<span class="bi">Inaktiv</span>' ?>
+          <?php if (!empty($c['gekuendigt_zum'])): // Trello #37: Kuendigung in der Liste sichtbar
+            $kVorbei = $c['gekuendigt_zum'] <= date('Y-m-d'); ?>
+            <span style="font-size:10px;font-weight:600;border-radius:4px;padding:1px 6px;margin-left:3px;
+                         color:<?= $kVorbei ? '#555' : '#A32D2D' ?>;background:<?= $kVorbei ? '#E5E5E5' : '#FCE8E8' ?>"
+                  title="<?= $kVorbei ? 'Vertrag beendet' : 'Gekündigt zum' ?> <?= date('d.m.Y', strtotime($c['gekuendigt_zum'])) ?>"><?= $kVorbei ? 'beendet' : 'gekündigt' ?></span>
+          <?php endif; ?>
           <?php if ($c['lead_source']): ?> · <?= htmlspecialchars($c['lead_source']) ?><?php endif; ?>
         </div>
       </div>
