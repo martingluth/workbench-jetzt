@@ -704,6 +704,17 @@ th { text-align: left; padding: 8px 10px; font-weight: 500; font-size: 12px; col
 td { padding: 9px 10px; border-bottom: 1px solid #f5f5f5; vertical-align: middle; }
 td input { padding: 5px 8px; font-size: 13px; }
 .badge { display: inline-block; border-radius: 4px; padding: 2px 8px; font-size: 12px; font-weight: 500; }
+/* Prio B (Trello, Fabian 09.11.): grosse Checkboxen im KI-Import, Auswahl deutlich sichtbar (KADENZ 30.11.2026) */
+.rc, #selectAll { width: 22px; height: 22px; accent-color: #1D9E75; cursor: pointer; margin: 0; vertical-align: middle; }
+.rc-feld { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; border-radius: 6px; }
+.rc-feld:hover { background: #00000008; }
+tr.ki-zeile td:first-child { border-left: 4px solid transparent; }
+tr.ki-zeile.gewaehlt td { background: #E1F5EE; }
+tr.ki-zeile.gewaehlt td:first-child { border-left-color: #1D9E75; }
+tr.ki-zeile[data-rot="1"]:not(.gewaehlt) td:first-child { border-left-color: #E24B4A; }
+.ki-hinweis { font-size: 10px; font-weight: 600; letter-spacing: .02em; margin-top: 2px; text-align: center; }
+tr.ki-zeile .ki-hinweis::after { content: "nicht übernehmen"; color: #aaa; }
+tr.ki-zeile.gewaehlt .ki-hinweis::after { content: "übernehmen"; color: #0F6E56; }
 /* A8: Kennzeichnung Kern/Erweitert und Gruppenzeilen im Verlauf */
 .panel-badge { display: inline-block; border-radius: 3px; padding: 0 5px; font-size: 10px; font-weight: 600; vertical-align: middle; letter-spacing: .02em; }
 .panel-k { background: #1D9E7522; color: #1D9E75; }
@@ -1013,8 +1024,8 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
             $pre    = ($st === 'ok' || $st === 'umgerechnet');
             $sl     = $status_label[$st] ?? $status_label['unbekannt'];
           ?>
-          <tr data-rot="<?= $pre ? '0' : '1' ?>">
-            <td><input type="checkbox" name="save[<?= $i ?>]" class="rc" onchange="kiAuswahlZaehlen()" <?= $pre ? 'checked' : '' ?>></td>
+          <tr class="ki-zeile<?= $pre ? ' gewaehlt' : '' ?>" data-rot="<?= $pre ? '0' : '1' ?>">
+            <td><label class="rc-feld" title="Wert übernehmen"><input type="checkbox" name="save[<?= $i ?>]" class="rc" onchange="kiAuswahlZaehlen()" <?= $pre ? 'checked' : '' ?>></label><div class="ki-hinweis"></div></td>
             <td>
               <strong><?= htmlspecialchars($label) ?></strong>
               <div style="font-size:11px;color:#aaa"><?= htmlspecialchars($unit) ?></div>
@@ -1349,7 +1360,9 @@ function kiAuswahlZaehlen() {
   if (!alle.length) return;
   var an = 0, rotAn = 0;
   alle.forEach(function (c) {
-    if (c.checked) { an++; if (c.closest('tr') && c.closest('tr').dataset.rot === '1') rotAn++; }
+    var zeile = c.closest('tr');
+    if (zeile) zeile.classList.toggle('gewaehlt', c.checked);   // Auswahl farbig hervorheben (Prio B)
+    if (c.checked) { an++; if (zeile && zeile.dataset.rot === '1') rotAn++; }
   });
   var kopf = document.getElementById('selectAll');
   if (kopf) { kopf.checked = an === alle.length; kopf.indeterminate = an > 0 && an < alle.length; }
