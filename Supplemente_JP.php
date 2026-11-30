@@ -174,7 +174,8 @@ function kiPlanAuslesen(string $pdf, array $katalogNamen, ?string &$fehler = nul
         . "- zeitpunkt: wie im Plan (z. B. morgens, mittags, abends, zum Essen), sonst leer.\n"
         . "- Nimmt jemand ein Praeparat zu zwei Zeitpunkten mit eigener Menge, zwei Eintraege.\n"
         . "- Keine Hinweistexte, Ueberschriften oder Ernaehrungstipps als Praeparat.\n"
-        . "- Praeparate, die pausiert oder abgesetzt werden sollen, nicht aufnehmen.";
+        . "- Praeparate, die pausiert oder abgesetzt werden sollen, nicht aufnehmen.\n"
+        . "- Alle Texte in normalem Deutsch mit Umlauten (ä, ö, ü, ß).";
     $payload = array(
         'model'      => CLAUDE_MODEL,
         'max_tokens' => 4096,
@@ -554,7 +555,7 @@ tr.ki-zeile.gewaehlt .ki-hinweis::after { content: "übernehmen"; color: #0F6E56
         </td>
         <td><input class="ki-input ki-dosis" value="<?= htmlspecialchars($k['dosierung']) ?>"></td>
         <td><input class="ki-input ki-zeit" value="<?= htmlspecialchars($k['zeitpunkt']) ?>"></td>
-        <td><textarea class="ki-input ki-hinw" rows="2" style="min-width:180px;resize:vertical"><?= htmlspecialchars($k['hinweis'] ?? '') ?></textarea></td>
+        <td><textarea class="ki-input ki-hinw" rows="3" style="min-width:180px;resize:vertical"><?= htmlspecialchars($k['hinweis'] ?? '') ?></textarea></td>
       </tr>
     <?php endforeach; ?>
     </tbody>
