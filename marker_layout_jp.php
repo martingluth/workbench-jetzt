@@ -41,9 +41,11 @@ const MARKER_LAYOUT = [
     'got' => 'E', 'gpt' => 'E', 'ggt' => 'E', 'egfr' => 'E', 'creatinine' => 'E', 'cystatin_c' => 'E',
   ],
   'Großes Blutbild' => [
-    'erythrocytes' => 'E', 'hemoglobin' => 'E', 'hematocrit' => 'E', 'mcv' => 'E', 'mch' => 'E', 'mchc' => 'E',
+    // Erythrozyten, Haemoglobin, Haematokrit, Thrombozyten getrennt fuer Mann (Grundschluessel) und Frau (_w), PDF-Werte (30.11.2026)
+    'erythrocytes' => 'E', 'erythrocytes_w' => 'E', 'hemoglobin' => 'E', 'hemoglobin_w' => 'E',
+    'hematocrit' => 'E', 'hematocrit_w' => 'E', 'mcv' => 'E', 'mch' => 'E', 'mchc' => 'E',
     'reticulocytes' => 'E', 'neutrophils' => 'E', 'lymphocytes' => 'E', 'monocytes' => 'E', 'eosinophils' => 'E',
-    'basophils' => 'E', 'thrombocytes' => 'E',
+    'basophils' => 'E', 'thrombocytes' => 'E', 'thrombocytes_w' => 'E',
   ],
   'Hormone' => [
     // Mann (PDF Seite 7)

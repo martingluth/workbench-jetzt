@@ -209,6 +209,8 @@ function convertUnit(string $key, $value, $fromUnit, $toUnit) {
     if ($from === '' ) return null;
     if ($from === $to) return (float)$value;
     $scales = unitScales();
+    // Geschlechts-Varianten (z. B. erythrocytes_w, ferritin_w) nutzen die Faktoren des Grundmarkers (KADENZ 30.11.2026)
+    if (!isset($scales[$key])) $key = preg_replace('/_(m|w)$/', '', $key);
     if (!isset($scales[$key])) return null;
     $s = array();
     foreach ($scales[$key] as $einheit => $faktor) $s[normalizeUnit($einheit)] = $faktor;

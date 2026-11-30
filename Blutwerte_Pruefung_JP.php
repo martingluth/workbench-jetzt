@@ -124,6 +124,8 @@ function convertUnit(string $key, $value, $fromUnit, $toUnit) {
     if ($from === '' ) return null;
     if ($from === $to) return (float)$value;
     $scales = unitScales();
+    // Geschlechts-Varianten (z. B. erythrocytes_w) nutzen die Faktoren des Grundmarkers (KADENZ 30.11.2026)
+    if (!isset($scales[$key])) $key = preg_replace('/_(m|w)$/', '', $key);
     if (!isset($scales[$key][$from]) || !isset($scales[$key][$to])) return null;
     $r = (float)$value * $scales[$key][$from] / $scales[$key][$to];
     // Rundung: ab 1 zwei Nachkommastellen, darunter drei (Laborwerte sind nicht genauer)
