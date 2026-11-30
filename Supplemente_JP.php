@@ -10,6 +10,7 @@
  *   Upload     PDF-Plan hochladen (Bucket supplement-plaene, kein stilles Ueberschreiben)
  *   Verlauf    gespeicherte Plaene (Schnappschuesse) und hochgeladene PDFs
  *   Zuletzt    zuletzt gespeicherter Plan
+ *   KI         Plan-PDF per KI auslesen, pruefen, ausgewaehlte Eintraege uebernehmen (A6, KADENZ 30.11.2026)
  *
  * Bearbeiten der Eintraege bleibt in der Kundenuebersicht.
  */
@@ -121,6 +122,88 @@ function planLoeschen(string $pfad): bool {
 }
 
 // Ein Pfad gehoert nur dann zum Klienten, wenn er mit dessen Ordner beginnt und keine Tricks enthaelt.
+// ── A6: Plan-PDF per KI auslesen (Trello A6, KADENZ 30.11.2026) ──────────
+function planLaden(string $pfad): ?string {
+    $ch = curl_init(SUPABASE_URL . '/storage/v1/object/supplement-plaene/' . implode('/', array_map('rawurlencode', explode('/', $pfad))));
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, storageHeaders());
+    $inhalt = curl_exec($ch);
+    $code   = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    return ($code === 200 && is_string($inhalt) && substr($inhalt, 0, 4) === '%PDF') ? $inhalt : null;
+}
+
+// Zerlegt die KI-Antwort in Eintraege. Toleriert Codeblock-Zaeune und Text um das JSON herum.
+function kiPlanAntwortLesen(string $text): ?array {
+    $a = strpos($text, '[');
+    $b = strrpos($text, ']');
+    if ($a === false || $b === false || $b < $a) return null;
+    $roh = json_decode(substr($text, $a, $b - $a + 1), true);
+    if (!is_array($roh)) return null;
+    $out = array();
+    foreach ($roh as $e) {
+        if (!is_array($e)) continue;
+        $name = trim((string)($e['praeparat'] ?? ''));
+        if ($name === '') continue;
+        $out[] = array(
+            'praeparat' => mb_substr($name, 0, 120),
+            'katalog'   => trim((string)($e['katalog'] ?? '')),
+            'dosierung' => mb_substr(trim((string)($e['dosierung'] ?? '')), 0, 200),
+            'zeitpunkt' => mb_substr(trim((string)($e['zeitpunkt'] ?? '')), 0, 80),
+        );
+    }
+    return $out;
+}
+
+function kiPlanAuslesen(string $pdf, array $katalogNamen, ?string &$fehler = null): array {
+    if (!defined('CLAUDE_API_KEY') || CLAUDE_API_KEY === '') {
+        $fehler = 'Kein KI-Zugang eingerichtet (CLAUDE_API_KEY fehlt in config.php).';
+        return array();
+    }
+    $liste  = implode("\n", array_map(function ($n) { return '- ' . $n; }, $katalogNamen));
+    $prompt = "Das ist ein Supplementplan (Nahrungsergaenzung) eines Klienten. Lies alle Praeparate mit Dosierung und Einnahmezeitpunkt aus.\n\n"
+        . "Katalog der Workbench (genaue Schreibweise):\n$liste\n\n"
+        . "Antworte NUR mit einem JSON-Array, kein anderer Text:\n"
+        . "[{\"praeparat\":\"Vitamin D3\",\"katalog\":\"Vitamin D3 mit K2\",\"dosierung\":\"4.000 IE\",\"zeitpunkt\":\"morgens\"}]\n\n"
+        . "Regeln:\n"
+        . "- praeparat: Name wie im Plan.\n"
+        . "- katalog: der passende Name aus dem Katalog in genau dieser Schreibweise, sonst leer lassen. Nicht raten.\n"
+        . "- dosierung: Menge und Einheit wie im Plan (z. B. \"20 mg\", \"2 Kapseln\"). Nicht umrechnen.\n"
+        . "- zeitpunkt: wie im Plan (z. B. morgens, mittags, abends, zum Essen), sonst leer.\n"
+        . "- Nimmt jemand ein Praeparat zu zwei Zeitpunkten mit eigener Menge, zwei Eintraege.\n"
+        . "- Keine Hinweistexte, Ueberschriften oder Ernaehrungstipps als Praeparat.";
+    $payload = array(
+        'model'      => CLAUDE_MODEL,
+        'max_tokens' => 4096,
+        'messages'   => array(array('role' => 'user', 'content' => array(
+            array('type' => 'document', 'source' => array('type' => 'base64', 'media_type' => 'application/pdf', 'data' => base64_encode($pdf))),
+            array('type' => 'text', 'text' => $prompt),
+        ))),
+    );
+    $ch = curl_init('https://api.anthropic.com/v1/messages');
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_POST, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 120);
+    curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+    curl_setopt($ch, CURLOPT_HTTPHEADER, array('x-api-key: ' . CLAUDE_API_KEY, 'anthropic-version: 2023-06-01', 'Content-Type: application/json'));
+    $res  = curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $cerr = curl_error($ch);
+    curl_close($ch);
+    if ($cerr !== '') { $fehler = 'Die KI war nicht erreichbar (' . $cerr . ').'; return array(); }
+    $data = json_decode((string)$res, true);
+    if (isset($data['error'])) {
+        $m = (string)($data['error']['message'] ?? '');
+        $fehler = stripos($m, 'credit balance') !== false
+            ? 'Das Guthaben des KI-Zugangs ist aufgebraucht.'
+            : 'Die KI hat den Plan abgelehnt (HTTP ' . $code . '): ' . $m;
+        return array();
+    }
+    $eintraege = kiPlanAntwortLesen((string)($data['content'][0]['text'] ?? ''));
+    if ($eintraege === null) { $fehler = 'Die Antwort der KI war nicht lesbar. Bitte erneut versuchen.'; return array(); }
+    return $eintraege;
+}
+
 function pfadGehoertZuKlient(string $pfad, string $clientId): bool {
     if (strpos($pfad, '..') !== false || strpos($pfad, "\0") !== false) return false;
     return strpos($pfad, $clientId . '/') === 0 && strlen($pfad) > strlen($clientId) + 1
@@ -223,6 +306,31 @@ if ($client_id) {
     $pdf_dateien = planDateien($client_id);
 }
 
+// ── A6: KI auslesen (POST ki_plan = Pfad eines hochgeladenen Plans) ─────
+$ki_eintraege = null;
+$ki_datei     = '';
+if ($client_id && !empty($_POST['ki_plan'])) {
+    $tab = 'verlauf';
+    if (!pfadGehoertZuKlient($_POST['ki_plan'], $client_id)) {
+        $error = 'Diese Datei gehört nicht zu diesem Klienten.';
+    } else {
+        $pdf = planLaden($_POST['ki_plan']);
+        if ($pdf === null) {
+            $error = 'Der Plan konnte nicht geladen werden.';
+        } else {
+            $kiFehler = null;
+            $ki_eintraege = kiPlanAuslesen($pdf, array_values($katalog_name), $kiFehler);
+            if ($kiFehler) { $error = $kiFehler; $ki_eintraege = null; }
+            else { $tab = 'ki'; $ki_datei = basename($_POST['ki_plan']); }
+        }
+    }
+}
+// Katalog-Zuordnung je KI-Eintrag: exakter Name, sonst ohne Gross-/Kleinschreibung, sonst leer (Freitext)
+$katalog_id_nach_name = array();
+foreach ($katalog_name as $kid => $kname) $katalog_id_nach_name[mb_strtolower(trim($kname))] = $kid;
+$aktive_katalog_ids = array();
+foreach ($eintraege as $e) if (!empty($e['katalog_id']) && $e['status'] === 'aktiv') $aktive_katalog_ids[$e['katalog_id']] = true;
+
 function eintragName(array $e, array $namen): string {
     if (!empty($e['katalog_id']) && isset($namen[$e['katalog_id']])) return $namen[$e['katalog_id']];
     return isset($e['praeparat_freitext']) && $e['praeparat_freitext'] !== '' ? $e['praeparat_freitext'] : 'Ohne Namen';
@@ -281,6 +389,16 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
 .leer { color: #aaa; font-size: 13px; }
 iframe.vorschau { width: 100%; height: 900px; border: 1px solid #eee; border-radius: 8px; background: #fff; }
 a { color: #1D9E75; }
+/* A6 Pruefansicht, Checkboxen wie im Blutwerte-Import (Prio B) */
+.rc { width: 22px; height: 22px; accent-color: #1D9E75; cursor: pointer; margin: 0; }
+.rc-feld { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; border-radius: 6px; }
+tr.ki-zeile td:first-child { border-left: 4px solid transparent; }
+tr.ki-zeile.gewaehlt td { background: #E1F5EE; }
+tr.ki-zeile.gewaehlt td:first-child { border-left-color: #1D9E75; }
+.ki-hinweis { font-size: 10px; font-weight: 600; text-align: center; margin-top: 2px; }
+tr.ki-zeile .ki-hinweis::after { content: "nicht übernehmen"; color: #aaa; }
+tr.ki-zeile.gewaehlt .ki-hinweis::after { content: "übernehmen"; color: #0F6E56; }
+.ki-input { width: 100%; padding: 6px 8px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; font-family: inherit; }
 </style>
 </head>
 <body>
@@ -385,6 +503,10 @@ a { color: #1D9E75; }
     <div class="pdf-item">
       <span>💊 <?= htmlspecialchars(basename($pfad)) ?></span>
       <div style="display:flex;gap:6px">
+        <form method="POST" action="<?= $basis ?>&tab=verlauf" style="display:inline" onsubmit="this.querySelector('button').textContent='KI liest…'; this.querySelector('button').disabled=true">
+          <input type="hidden" name="ki_plan" value="<?= htmlspecialchars($pfad) ?>">
+          <button type="submit" class="btn-sm" title="Einträge per KI auslesen und vor dem Übernehmen prüfen">KI auslesen</button>
+        </form>
         <a class="btn-sm" href="<?= $basis ?>&tab=verlauf&download=<?= urlencode($pfad) ?>" target="_blank">Herunterladen</a>
         <form method="POST" action="<?= $basis ?>&tab=verlauf" style="display:inline">
           <input type="hidden" name="delete_plan" value="<?= htmlspecialchars($pfad) ?>">
@@ -393,6 +515,92 @@ a { color: #1D9E75; }
       </div>
     </div>
   <?php endforeach; endif; ?>
+</div>
+<?php endif; ?>
+
+<?php if ($tab === 'ki' && is_array($ki_eintraege)): ?>
+<div class="card">
+  <h2>KI-Ergebnis prüfen: <?= htmlspecialchars($ki_datei) ?></h2>
+  <?php if (count($ki_eintraege) === 0): ?>
+    <p class="leer">Die KI hat in diesem Plan keine Präparate gefunden.</p>
+  <?php else: ?>
+  <p style="color:#888;font-size:13px;margin-bottom:12px">Bitte mit dem PDF abgleichen. Präparat, Dosierung und Zeitpunkt lassen sich hier noch ändern. Was schon aktiv im Plan steht, ist nicht vorausgewählt.</p>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+    <button type="button" class="btn-sm" onclick="kiPlanAuswahl(true)">Alle auswählen</button>
+    <button type="button" class="btn-sm" onclick="kiPlanAuswahl(false)">Keine</button>
+    <span id="kiPlanZahl" style="font-size:12px;color:#888"></span>
+  </div>
+  <table id="kiPlanTabelle">
+    <thead><tr><th></th><th>Präparat (laut Plan)</th><th>Katalog</th><th>Dosierung</th><th>Einnahme</th></tr></thead>
+    <tbody>
+    <?php foreach ($ki_eintraege as $i => $k):
+      $kid    = $katalog_id_nach_name[mb_strtolower($k['katalog'])] ?? '';
+      $schon  = $kid !== '' && isset($aktive_katalog_ids[$kid]);
+      $vorwahl = !$schon;
+    ?>
+      <tr class="ki-zeile<?= $vorwahl ? ' gewaehlt' : '' ?>">
+        <td><label class="rc-feld"><input type="checkbox" class="rc" onchange="kiPlanZaehlen()" <?= $vorwahl ? 'checked' : '' ?>></label><div class="ki-hinweis"></div></td>
+        <td><strong><?= htmlspecialchars($k['praeparat']) ?></strong><?php if ($schon): ?><div style="font-size:11px;color:#8A5A0B">schon aktiv im Plan</div><?php endif; ?></td>
+        <td>
+          <select class="ki-input ki-katalog" data-freitext="<?= htmlspecialchars($k['praeparat']) ?>">
+            <option value="">Freitext: <?= htmlspecialchars($k['praeparat']) ?></option>
+            <?php foreach ($katalog_name as $id => $name): ?>
+              <option value="<?= htmlspecialchars($id) ?>" <?= $id === $kid ? 'selected' : '' ?>><?= htmlspecialchars($name) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </td>
+        <td><input class="ki-input ki-dosis" value="<?= htmlspecialchars($k['dosierung']) ?>"></td>
+        <td><input class="ki-input ki-zeit" value="<?= htmlspecialchars($k['zeitpunkt']) ?>"></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  <div class="btns">
+    <button type="button" id="kiPlanBtn" class="btn btn-primary" onclick="kiPlanUebernehmen()">Ausgewählte übernehmen</button>
+    <a class="btn-secondary" href="<?= $basis ?>&tab=verlauf">Abbrechen</a>
+  </div>
+  <div id="kiPlanMeldung" style="margin-top:12px;font-size:13px"></div>
+  <script>
+  function kiPlanZaehlen() {
+    var alle = document.querySelectorAll('#kiPlanTabelle .rc'), an = 0;
+    alle.forEach(function (c) { c.closest('tr').classList.toggle('gewaehlt', c.checked); if (c.checked) an++; });
+    document.getElementById('kiPlanZahl').textContent = an + ' von ' + alle.length + ' ausgewählt';
+  }
+  function kiPlanAuswahl(an) { document.querySelectorAll('#kiPlanTabelle .rc').forEach(function (c) { c.checked = an; }); kiPlanZaehlen(); }
+  function kiPlanUebernehmen() {
+    var zeilen = Array.prototype.filter.call(document.querySelectorAll('#kiPlanTabelle tbody tr'), function (z) { return z.querySelector('.rc').checked; });
+    if (!zeilen.length) return;
+    var btn = document.getElementById('kiPlanBtn'), out = document.getElementById('kiPlanMeldung');
+    btn.disabled = true; btn.textContent = 'Übernimmt…';
+    var neu = 0, doppelt = [], fehler = [], idx = 0;
+    function weiter() {
+      if (idx >= zeilen.length) {
+        out.innerHTML = '<div class="' + (fehler.length ? 'err' : 'msg') + '">' + neu + ' übernommen'
+          + (doppelt.length ? ', übersprungen weil schon aktiv: ' + doppelt.join(', ') : '')
+          + (fehler.length ? '. Fehler bei: ' + fehler.join(', ') : '') + '.</div>';
+        btn.textContent = 'Fertig';
+        if (!fehler.length) setTimeout(function () { location = '<?= $basis ?>&tab=plan'; }, 1800);
+        else btn.disabled = false;
+        return;
+      }
+      var z = zeilen[idx++], sel = z.querySelector('.ki-katalog');
+      var name = sel.value ? sel.options[sel.selectedIndex].text : sel.dataset.freitext;
+      fetch('save_supplement.php', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+        aktion: 'anlegen', client_id: '<?= addslashes($client_id) ?>',
+        katalog_id: sel.value, praeparat_freitext: sel.value ? '' : sel.dataset.freitext,
+        menge: '', einheit: '', dosierung_text: z.querySelector('.ki-dosis').value,
+        einnahme_zeitpunkt: z.querySelector('.ki-zeit').value, beginn: '',
+        kommentar: 'KI-Import aus <?= addslashes($ki_datei) ?>'
+      })})
+        .then(function (r) { return r.json(); })
+        .then(function (d) { if (d && d.ok) neu++; else if (d && d.doppelt) doppelt.push(name); else fehler.push(name); weiter(); })
+        .catch(function () { fehler.push(name); weiter(); });
+    }
+    weiter();
+  }
+  kiPlanZaehlen();
+  </script>
+  <?php endif; ?>
 </div>
 <?php endif; ?>
 
