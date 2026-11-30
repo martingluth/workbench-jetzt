@@ -1857,17 +1857,19 @@ function suppSenden(nutzlast, btn, laufText) {
 // Zuordnung ueber den Katalognamen (Teilwort, ohne Gross-/Kleinschreibung).
 // Praeparate ohne Treffer behalten die freie Eingabe. Nicht aufgenommen: Kalium
 // (Einheit fehlt in der Quelle), Natrium, Calcium, Tryptophan, Homocystein (keine Dosis).
+// Ergaenzt 30.11.2026: die Basis-NEM-Einzelwerte von Fabian (je zuerst in der Liste, gleicher Wortlaut wie BASIS_NEM) und Kreatin.
 var SUPP_DOSEN = [
-  {muster: /vitamin\s*d/i,       optionen: ['4.000 IE + Vitamin K2', '7.000 IE + Vitamin K2']},
+  {muster: /vitamin\s*d/i,       optionen: ['2.000 IE + Vitamin K2', '4.000 IE + Vitamin K2', '7.000 IE + Vitamin K2']},
   {muster: /eisen|ferritin/i,    optionen: ['20-50 mg', '50 mg']},
   {muster: /magnesium/i,         optionen: ['2x 200-400 mg', '3x 200-400 mg']},
-  {muster: /zink/i,              optionen: ['20-30 mg', '40-60 mg (auf 2 Portionen aufteilen)']},
+  {muster: /zink/i,              optionen: ['20 mg', '20-30 mg', '40-60 mg (auf 2 Portionen aufteilen)']},
   {muster: /selen/i,             optionen: ['200 µg', '400 µg']},
   {muster: /b12|holo/i,          optionen: ['1000 µg/Tag', '2000 µg/Tag']},
   {muster: /fols|folat|b9/i,     optionen: ['600 µg/Tag zusätzlich', '800 µg/Tag zusätzlich']},
   {muster: /lithium/i,           optionen: ['1 mg Lithiumorotat']},
   {muster: /omega/i,             optionen: ['2000 mg', '4000 mg']},
-  {muster: /glutamin/i,          optionen: ['5-10 g/Tag', '15-20 g/Tag', 'ca. 40/Tag (2x 15/20 g)']}
+  {muster: /kreatin|creatin/i,   optionen: ['5 g']},
+  {muster: /glutamin/i,          optionen: ['20 g (Anfangsphase 3-6 Wochen)', '5-10 g/Tag', '15-20 g/Tag', 'ca. 40/Tag (2x 15/20 g)']}
 ];
 // Presets: ein Klick erzeugt mehrere Eintraege (Karte A4: 30 g Glutamin = morgens und mittags je 15 g)
 var SUPP_PRESETS = [
@@ -1877,19 +1879,20 @@ var SUPP_PRESETS = [
 
 // ── A5: Basis-NEM mit einem Klick (Trello #47, KADENZ 29.11.2026) ──────────
 // Quelle: PDF "NEM Übersicht JETZT Performance, Evidenzbasierte Basis-Supplementierung"
-// von Fabian (Drive 261124_Basis-Supplementierung.pdf). Spannen bleiben Spannen, wie in der A4-Dosisliste.
-// VORLAEUFIG bis Fabian die Rueckfragen vom 24.11. beantwortet hat (Trello A5).
+// von Fabian (Drive 261124_Basis-Supplementierung.pdf).
+// Einzelwerte laut Fabian (WhatsApp 30.11.2026): Zink 20 mg, Kreatin 5 g, Vitamin D3 2.000 IE, Glutamin 40 g.
+// Vitamin K2 ohne feste Dosis, haengt vom Vitamin-D-Produkt ab. Uebrige Werte unveraendert aus dem PDF.
 // Zuordnung zum Katalog ueber das Muster, ohne Treffer wird der Name als freier Eintrag angelegt.
 var BASIS_NEM = [
   {muster: /omega/i,                      name: 'Omega 3',               text: '4.000 mg EPA + DHA (erste 3 Monate, danach 2.000 mg)', zeit: 'zum Essen'},
-  {muster: /zink/i,                       name: 'Zink',                  text: '12-20 mg',                         zeit: ''},
+  {muster: /zink/i,                       name: 'Zink',                  text: '20 mg',                            zeit: ''},
   {muster: /b[\s-]*(vitamin)?[\s-]*komplex|vitamin\s*b\s*komplex/i, name: 'B-Vitamin Komplex', text: 'laut Hersteller', zeit: 'morgens'},
-  {muster: /vitamin\s*d/i,                name: 'Vitamin D3 + K2',       text: '1.000-2.000 IE Vitamin D3 + K2',  zeit: ''},
-  {muster: /kreatin|creatin/i,            name: 'Kreatin',               text: '3-10 g',                           zeit: ''},
+  {muster: /vitamin\s*d/i,                name: 'Vitamin D3 + K2',       text: '2.000 IE + Vitamin K2',            zeit: ''},
+  {muster: /kreatin|creatin/i,            name: 'Kreatin',               text: '5 g',                              zeit: ''},
   {muster: /^(?!.*threonat).*magnesium/i, name: 'Magnesium Komplex',     text: '250 mg',                           zeit: ''},
   {muster: /threonat/i,                   name: 'Magnesium L-Threonat',  text: '150 mg',                           zeit: ''},
-  {muster: /glutamin/i,                   name: 'L-Glutamin',            text: '15-20 g (Anfangsphase 3-6 Wochen)', zeit: 'morgens'},
-  {muster: /glutamin/i,                   name: 'L-Glutamin',            text: '15-20 g (Anfangsphase 3-6 Wochen)', zeit: 'mittags', zweiter: true}
+  {muster: /glutamin/i,                   name: 'L-Glutamin',            text: '20 g (Anfangsphase 3-6 Wochen)', zeit: 'morgens'},
+  {muster: /glutamin/i,                   name: 'L-Glutamin',            text: '20 g (Anfangsphase 3-6 Wochen)', zeit: 'mittags', zweiter: true}
 ];
 var SUPP_KATALOG = <?= json_encode(array_map(function ($k) { return ['id' => $k['id'], 'name' => $k['name']]; }, $supp_katalog), JSON_UNESCAPED_UNICODE) ?>;
 

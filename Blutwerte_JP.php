@@ -11,6 +11,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/system_hinweise.php';
 require_once __DIR__ . '/autosave_jp.php';
 require_once __DIR__ . '/dokumentname_jp.php';
+require_once __DIR__ . '/marker_layout_jp.php';
 
 
 set_time_limit(120);  // 2 Minuten Zeit
@@ -354,8 +355,10 @@ $markers = array_values(array_filter($all_markers, function($m) use ($client_gen
     $g = $m['gender'] ?? null;
     return $g === null || $g === $client_gender_key;
 }));
+// A8: Reihenfolge und Gruppen laut PDF Fabian (marker_layout_jp.php), uebrige Marker am Ende unter "Weitere Marker"
+$markers    = markerNachLayoutSortieren($markers);
 $marker_map = array_column($markers, null, 'key');
-$categories = array_unique(array_column($markers, 'category'));
+$categories = markerGruppen($markers);
 
 $msg              = '';
 $error            = '';
@@ -700,6 +703,11 @@ th { text-align: left; padding: 8px 10px; font-weight: 500; font-size: 12px; col
 td { padding: 9px 10px; border-bottom: 1px solid #f5f5f5; vertical-align: middle; }
 td input { padding: 5px 8px; font-size: 13px; }
 .badge { display: inline-block; border-radius: 4px; padding: 2px 8px; font-size: 12px; font-weight: 500; }
+/* A8: Kennzeichnung Kern/Erweitert und Gruppenzeilen im Verlauf */
+.panel-badge { display: inline-block; border-radius: 3px; padding: 0 5px; font-size: 10px; font-weight: 600; vertical-align: middle; letter-spacing: .02em; }
+.panel-k { background: #1D9E7522; color: #1D9E75; }
+.panel-e { background: #88888822; color: #777; }
+tr.gruppe-zeile td { background: #f5f5f3; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #666; padding-top: 10px; }
 .badge-ok { background: #E1F5EE; color: #0F6E56; }
 .badge-unk { background: #f0f0f0; color: #888; }
 .client-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
@@ -843,9 +851,9 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
             <?php foreach ($categories as $cat): ?>
               <optgroup label="<?= htmlspecialchars($cat) ?>">
                 <?php foreach ($markers as $m): ?>
-                  <?php if ($m['category'] !== $cat) continue; ?>
+                  <?php $lay = markerLayout($m['key'] ?? null, $m['sort_order'] ?? null); if ($lay['gruppe'] !== $cat) continue; ?>
                   <option value="<?= $m['id'] ?>" <?= ($edit && $edit['marker_id'] == $m['id']) ? 'selected' : '' ?>>
-                    <?= htmlspecialchars($m['label']) ?> (<?= htmlspecialchars($m['unit']) ?>)
+                    <?= htmlspecialchars($m['label']) ?> (<?= htmlspecialchars($m['unit']) ?>)<?= $lay['panel'] === 'K' ? ' · Kern' : ($lay['panel'] === 'E' ? ' · Erw.' : '') ?>
                   </option>
                 <?php endforeach; ?>
               </optgroup>
@@ -911,9 +919,10 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
           $status = ($col === '#1D9E75') ? 'Normal' : 'Außerhalb';
           $norm   = $m ? formatRange($m['range_min'] ?? null, $m['range_max'] ?? null) : '–';
         ?>
-        <tr data-cat="<?= htmlspecialchars($m['category'] ?? '') ?>">
+        <?php $lay = markerLayout($m['key'] ?? null, $m['sort_order'] ?? null); ?>
+        <tr data-cat="<?= htmlspecialchars($lay['gruppe']) ?>">
           <td><?= htmlspecialchars($v['measured_at']) ?></td>
-          <td><?= htmlspecialchars($m['label'] ?? '') ?></td>
+          <td><?= htmlspecialchars($m['label'] ?? '') ?> <?= markerPanelBadge($lay['panel']) ?></td>
           <td style="font-weight:700;color:<?= $col ?>"><?= htmlspecialchars($v['value']) ?></td>
           <td style="color:#888"><?= htmlspecialchars($m['unit'] ?? '') ?></td>
           <td style="color:#aaa;font-size:12px"><?= $norm ?></td>
@@ -1084,17 +1093,20 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
         $pivot[$label][$date] = ['value' => $v['value'], 'col' => $col];
         if (!isset($pivot_meta[$label])) {
             $norm = formatRange($m['range_min'] ?? null, $m['range_max'] ?? null);
+            $lay  = markerLayout($m['key'] ?? null, $m['sort_order'] ?? null);
             $pivot_meta[$label] = [
-                'unit' => $m['unit'] ?? '',
-                'norm' => $norm,
-                'sort' => $m['sort_order'] ?? 999,
+                'unit'   => $m['unit'] ?? '',
+                'norm'   => $norm,
+                'sort'   => [$lay['gruppe_nr'], $lay['pos'], $m['key'] ?? ''],
+                'gruppe' => $lay['gruppe'],
+                'panel'  => $lay['panel'],
             ];
         }
     }
     $dates = array_keys($all_dates);
     sort($dates);
     uksort($pivot, function($a, $b) use ($pivot_meta) {
-        return ($pivot_meta[$a]['sort'] ?? 999) <=> ($pivot_meta[$b]['sort'] ?? 999);
+        return ($pivot_meta[$a]['sort'] ?? [999, 9999, '']) <=> ($pivot_meta[$b]['sort'] ?? [999, 9999, '']);
     });
     ?>
     <?php if (empty($pivot)): ?>
@@ -1113,9 +1125,14 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
           </tr>
         </thead>
         <tbody>
-          <?php foreach ($pivot as $label => $row): ?>
+          <?php $pivot_gruppe = null; foreach ($pivot as $label => $row): ?>
+          <?php if ($pivot_meta[$label]['gruppe'] !== $pivot_gruppe): $pivot_gruppe = $pivot_meta[$label]['gruppe']; ?>
+          <tr class="gruppe-zeile">
+            <td colspan="<?= 3 + count($dates) ?>" style="position:sticky;left:0"><?= htmlspecialchars($pivot_gruppe) ?></td>
+          </tr>
+          <?php endif; ?>
           <tr>
-            <td style="position:sticky;left:0;background:#fff;font-weight:600"><?= htmlspecialchars($label) ?></td>
+            <td style="position:sticky;left:0;background:#fff;font-weight:600"><?= htmlspecialchars($label) ?> <?= markerPanelBadge($pivot_meta[$label]['panel']) ?></td>
             <td style="color:#aaa;font-size:12px"><?= htmlspecialchars($pivot_meta[$label]['unit']) ?></td>
             <td style="color:#aaa;font-size:12px"><?= htmlspecialchars($pivot_meta[$label]['norm']) ?></td>
             <?php foreach ($dates as $d): ?>
