@@ -5,6 +5,7 @@
 error_reporting(E_ALL);
 ini_set('display_errors', '0');   // nur waehrend der Pruefung, danach auf 0
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/marker_layout_jp.php';
 set_time_limit(180);
 ini_set('max_execution_time', 180);
 
@@ -281,8 +282,7 @@ function pruefeDatei(array $client, string $datei, array $all_markers, array $st
     if (($client['gender'] ?? '') === 'männlich') $gk = 'm';
     if (($client['gender'] ?? '') === 'weiblich')  $gk = 'w';
     $markers = array_values(array_filter($all_markers, function($m) use ($gk) {
-        $g = $m['gender'] ?? null;
-        return $g === null || $g === $gk;
+        return markerPasstZuGeschlecht($m, $gk);
     }));
     $marker_map = array_column($markers, null, 'key');
     $inhalt = ladeBefund($client['id'] . '/' . $datei);

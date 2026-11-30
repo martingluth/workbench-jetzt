@@ -100,3 +100,15 @@ function markerPanelBadge(string $panel): string {
     if ($panel === 'E') return '<span class="panel-badge panel-e" title="Erweitertes Panel laut PDF">Erw.</span>';
     return '';
 }
+
+// Klienten ohne eingetragenes Geschlecht sehen diese Grundmarker weiter (Bereich Mann), statt sie zu verlieren.
+// Hintergrund: Blutbild seit 30.11.2026 nach Geschlecht getrennt, rund 50 Werte je Marker haengen an Klienten ohne Geschlecht.
+const MARKER_OHNE_GESCHLECHT_SICHTBAR = ['erythrocytes', 'hemoglobin', 'hematocrit', 'thrombocytes'];
+
+// Gemeinsamer Filter: passt der Marker zum Geschlecht des Klienten ('m', 'w' oder '' fuer unbekannt)?
+function markerPasstZuGeschlecht(array $m, string $genderKey): bool {
+    $g = $m['gender'] ?? null;
+    if ($g === null || $g === $genderKey) return true;
+    return $genderKey === '' && in_array($m['key'] ?? '', MARKER_OHNE_GESCHLECHT_SICHTBAR, true);
+}
+

@@ -354,8 +354,7 @@ foreach ($clients as $c) {
 
 // Nur die zum Kunden passende Gender-Variante anzeigen (bzw. alle geschlechtsneutralen Marker)
 $markers = array_values(array_filter($all_markers, function($m) use ($client_gender_key) {
-    $g = $m['gender'] ?? null;
-    return $g === null || $g === $client_gender_key;
+    return markerPasstZuGeschlecht($m, $client_gender_key);
 }));
 // A8: Reihenfolge und Gruppen laut PDF Fabian (marker_layout_jp.php), uebrige Marker am Ende unter "Weitere Marker"
 $markers    = markerNachLayoutSortieren($markers);
