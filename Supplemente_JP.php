@@ -162,19 +162,19 @@ function kiPlanAuslesen(string $pdf, array $katalogNamen, ?string &$fehler = nul
         return array();
     }
     $liste  = implode("\n", array_map(function ($n) { return '- ' . $n; }, $katalogNamen));
-    $prompt = "Das ist ein Supplementplan (Nahrungsergaenzung) eines Klienten. Lies alle Praeparate mit Dosierung und Einnahmezeitpunkt aus.\n\n"
+    $prompt = "Das ist ein Supplementplan (Nahrungsergänzung) eines Klienten. Lies alle Präparate mit Dosierung und Einnahmezeitpunkt aus.\n\n"
         . "Katalog der Workbench (genaue Schreibweise):\n$liste\n\n"
         . "Antworte NUR mit einem JSON-Array, kein anderer Text:\n"
-        . "[{\"praeparat\":\"Vitamin D3\",\"katalog\":\"Vitamin D3 mit K2\",\"dosierung\":\"3.000 IE\",\"zeitpunkt\":\"morgens\",\"hinweis\":\"plus Vitamin K2 (3 Tropfen) und bisheriges Praeparat (ca. 1.000 IE)\"}]\n\n"
+        . "[{\"praeparat\":\"Vitamin D3\",\"katalog\":\"Vitamin D3 mit K2\",\"dosierung\":\"3.000 IE\",\"zeitpunkt\":\"morgens\",\"hinweis\":\"plus Vitamin K2 (3 Tropfen) und bisheriges Präparat (ca. 1.000 IE)\"}]\n\n"
         . "Regeln:\n"
         . "- praeparat: Name wie im Plan.\n"
         . "- katalog: der passende Name aus dem Katalog in genau dieser Schreibweise, sonst leer lassen. Nicht raten.\n"
-        . "- dosierung: nur die empfohlene Menge mit Einheit wie im Plan (z. B. \"20 mg\", \"250 mg (2 Kapseln)\"). Nicht umrechnen, keine Zusaetze anderer Praeparate addieren.\n"
+        . "- dosierung: nur die empfohlene Menge mit Einheit wie im Plan (z. B. \"20 mg\", \"250 mg (2 Kapseln)\"). Nicht umrechnen, keine Zusätze anderer Präparate addieren.\n"
         . "- hinweis: alles Weitere aus der Dosis-Spalte in kurzen Worten, z. B. \"bisheriges Produkt aufbrauchen, dann wechseln\", Zusatzpraeparate, Einnahmeregeln wie \"zu fettreichen Lebensmitteln\". Keine Links, keine Shop- oder Markennamen. Sonst leer.\n"
         . "- zeitpunkt: wie im Plan (z. B. morgens, mittags, abends, zum Essen), sonst leer.\n"
-        . "- Nimmt jemand ein Praeparat zu zwei Zeitpunkten mit eigener Menge, zwei Eintraege.\n"
-        . "- Keine Hinweistexte, Ueberschriften oder Ernaehrungstipps als Praeparat.\n"
-        . "- Praeparate, die pausiert oder abgesetzt werden sollen, nicht aufnehmen.\n"
+        . "- Nimmt jemand ein Präparat zu zwei Zeitpunkten mit eigener Menge, zwei Einträge.\n"
+        . "- Keine Hinweistexte, Überschriften oder Ernährungstipps als Präparat.\n"
+        . "- Präparate, die pausiert oder abgesetzt werden sollen, nicht aufnehmen.\n"
         . "- Alle Texte in normalem Deutsch mit Umlauten (ä, ö, ü, ß).";
     $payload = array(
         'model'      => CLAUDE_MODEL,
