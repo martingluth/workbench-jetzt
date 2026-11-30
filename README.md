@@ -3,7 +3,7 @@
 Interne Coaching-Workbench von JETZT Performance (PHP, Supabase). Betreut von KADENZ.
 
 ## Stand
-- `main` entspricht der Live-Fassung auf test.waytowin.eu (Ordner `staging`), Abgleich per md5 am 29.11.2026, 43 Dateien.
+- `main` entspricht der Live-Fassung auf test.waytowin.eu (Ordner `staging`), Abgleich per md5 am 29.11.2026, 43 Dateien. Live-Gang 30.11.2026: Branch fabi-261130 (marker_layout_jp.php neu, 44 Dateien).
 - Testumgebung: dev.waytowin.eu (Ordner `dev`, eigenes Supabase-Projekt `waytowin-dev`).
 
 ## Regeln
