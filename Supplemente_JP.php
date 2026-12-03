@@ -355,7 +355,7 @@ $basis = '?client=' . urlencode($client_id);
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Supplemente – JETZT Performance</title>
+<title>Nahrungsergänzung – JETZT Performance</title>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: system-ui, sans-serif; background: #f5f5f3; color: #1a1a1a; font-size: 14px; }
@@ -409,7 +409,7 @@ tr.ki-zeile.gewaehlt .ki-hinweis::after { content: "übernehmen"; color: #0F6E56
 <div class="wrap">
 
 <a href="/Kundenuebersicht_JP.php<?= $client_id ? '?client=' . urlencode($client_id) : '' ?>" class="back">← Zurück</a>
-<h1>Supplemente</h1>
+<h1>Nahrungsergänzung</h1>
 <p class="sub">JETZT Performance · <?= $client_name ? htmlspecialchars($client_name) : 'Workbench' ?></p>
 
 <?php if ($GLOBALS['db_fehler']): ?><div class="err"><strong>Diese Ansicht ist unvollständig.</strong> <?= htmlspecialchars($GLOBALS['db_fehler']) ?></div><?php endif; ?>
@@ -502,7 +502,7 @@ tr.ki-zeile.gewaehlt .ki-hinweis::after { content: "übernehmen"; color: #0F6E56
 <div class="card">
   <h2>Hochgeladene PDFs</h2>
   <?php if (empty($pdf_dateien)): ?>
-    <p class="leer">Noch kein Supplementplan hochgeladen.</p>
+    <p class="leer">Noch kein Plan zur Nahrungsergänzung hochgeladen.</p>
   <?php else: foreach ($pdf_dateien as $pfad): ?>
     <div class="pdf-item">
       <span>💊 <?= htmlspecialchars(basename($pfad)) ?></span>

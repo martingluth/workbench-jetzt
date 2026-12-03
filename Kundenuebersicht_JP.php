@@ -746,7 +746,7 @@ body{font-family:system-ui,sans-serif;font-size:14px;color:#1a1a1a;background:#f
 <!-- Nahrungsergänzungsmittel (strukturierte Erfassung, A5) -->
 <div class="card" style="margin-top:16px">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
-    <h2 style="margin:0">Nahrungsergänzungsmittel</h2>
+    <h2 style="margin:0">Nahrungsergänzung</h2>
     <div style="display:flex;align-items:center;gap:12px">
       <span style="font-size:11px;color:#aaa" id="suppCount">
         <?php
@@ -765,7 +765,7 @@ body{font-family:system-ui,sans-serif;font-size:14px;color:#1a1a1a;background:#f
            class="btn btn-o" style="font-size:12px;padding:4px 12px">Letzter Plan (<?= $lpDt->format('d.m.Y H:i') ?>)</a>
         <?php endif; ?>
       <?php endif; ?>
-      <a href="Supplemente_JP.php?client=<?= urlencode($client_id) ?>" class="btn btn-o" style="font-size:12px;padding:4px 12px">Supplemente</a>
+      <a href="Supplemente_JP.php?client=<?= urlencode($client_id) ?>" class="btn btn-o" style="font-size:12px;padding:4px 12px">Pläne und Verlauf</a>
       <a href="Supplementkatalog_JP.php" class="btn btn-o" style="font-size:12px;padding:4px 12px">Katalog pflegen</a>
     </div>
   </div>
@@ -975,7 +975,7 @@ body{font-family:system-ui,sans-serif;font-size:14px;color:#1a1a1a;background:#f
     </summary>
     <div style="margin-top:10px">
       <textarea class="notes-ta" rows="4" id="nemTA"
-        placeholder="Nahrungsergänzungsmittel…"><?= htmlspecialchars($nem_value) ?></textarea>
+        placeholder="Nahrungsergänzung…"><?= htmlspecialchars($nem_value) ?></textarea>
       <div style="margin-top:8px;display:flex;align-items:center;gap:10px">
         <button class="btn btn-p" id="nemBtn" style="font-size:12px;padding:6px 14px" onclick="saveOnboardingAnswer()">Speichern</button>
         <span id="nemUpdated" style="font-size:11px;color:#aaa">
