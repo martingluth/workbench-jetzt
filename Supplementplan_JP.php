@@ -137,7 +137,7 @@ ob_start();
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<title>Supplementplan<?= $client ? ' ' . htmlspecialchars($client['full_name']) : '' ?></title>
+<title>Plan Nahrungsergänzung<?= $client ? ' ' . htmlspecialchars($client['full_name']) : '' ?></title>
 <style>
   @page { size: A4; margin: 12mm 12mm; }
   * { box-sizing: border-box; }
@@ -243,7 +243,7 @@ ob_start();
 
 <div class="blatt">
 
-  <h1>Dein persönlicher<span class="zeile2">Supplementplan</span></h1>
+  <h1>Dein persönlicher<span class="zeile2">Nahrungsergänzungsplan</span></h1>
 
   <?php if (!$client): ?>
     <p class="leer">Kein Klient ausgewählt. Die Seite wird aus dem Klientenprofil heraus geöffnet.</p>

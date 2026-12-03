@@ -113,7 +113,7 @@ textarea{resize:vertical}
 <?php endif; ?>
 <div class="wrap">
 <a href="/Kundenuebersicht_JP.php" class="back">← Zurück</a>
-<h1>Supplement-Katalog</h1>
+<h1>Katalog Nahrungsergänzung</h1>
 <p class="sub">JETZT Performance · Präparate und Richtwerte. Der <span class="klient">Einnahmehinweis</span> steht auf dem Plan des Klienten, alle anderen Felder sind intern.</p>
 
 <datalist id="dlMarker"><?php foreach ($marker as $m): ?><option value="<?= $h($m) ?>"><?php endforeach; ?></datalist>
