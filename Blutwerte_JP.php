@@ -850,7 +850,7 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
 
   <div class="card">
     <h2><?= $edit ? 'Wert bearbeiten' : 'Neuen Wert eingeben' ?></h2>
-    <form method="POST" action="?client=<?= htmlspecialchars($client_id) ?>&tab=manual">
+    <form method="POST" action="?client=<?= htmlspecialchars($client_id) ?>&tab=manual" onsubmit="var b=this.querySelector('button[type=submit]'); if(b){b.disabled=true;b.textContent='Wird gespeichert …';}">
       <input type="hidden" name="manual_save" value="1">
       <?php if ($edit): ?>
         <input type="hidden" name="edit_id" value="<?= htmlspecialchars($edit['id']) ?>">
@@ -987,7 +987,7 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
       <div class="msg" style="margin-bottom:16px">PDF gespeichert: <?= htmlspecialchars(basename($pdf_storage_path)) ?></div>
     <?php endif; ?>
     <p style="color:#888;font-size:13px;margin-bottom:16px">Hake ab was gespeichert werden soll. Werte können noch korrigiert werden. Rot markierte Zeilen sind nicht vorausgewählt: bitte mit dem Befund abgleichen.</p>
-    <form method="POST" action="?client=<?= htmlspecialchars($client_id) ?>&tab=pdf">
+    <form method="POST" action="?client=<?= htmlspecialchars($client_id) ?>&tab=pdf" onsubmit="var b=this.querySelector('button[type=submit]'); if(b){b.disabled=true;b.textContent='Wird gespeichert …';}">
       <input type="hidden" name="pdf_confirm" value="1">
       <input type="hidden" name="storage_path" value="<?= htmlspecialchars($pdf_storage_path ?? '') ?>">
       <!-- Auswahl-Knoepfe fuer den KI-Import (Trello #31, KADENZ 29.11.2026) -->
