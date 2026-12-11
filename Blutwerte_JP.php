@@ -184,6 +184,11 @@ function unitScales(): array {
         'sodium'             => ['mmol/l' => 1, 'meq/l' => 1, 'mg/l' => 0.0435, 'mg/dl' => 0.435],   // Na 22,99 g/mol
         'sodium_vb'          => ['mmol/l' => 1, 'meq/l' => 1, 'mg/l' => 0.0435, 'mg/dl' => 0.435],
         'calcium_vb'         => ['mmol/l' => 1, 'mg/dl' => 0.2495, 'mg/l' => 0.02495, 'meq/l' => 0.5],
+        // Vollblut-Marker (Trello HCFY3zgo, KADENZ 11.12.2026). Molare Massen: Zn 65,38, Se 78,96, Mg 24,305, K 39,098.
+        'zinc_vb'            => ['mg/l' => 1, 'ug/l' => 0.001, 'ug/dl' => 0.01, 'umol/l' => 0.06538],
+        'selenium_vb'        => ['ug/l' => 1, 'ug/dl' => 10, 'umol/l' => 78.96],
+        'magnesium_vb'       => ['mg/l' => 1, 'mg/dl' => 10, 'mmol/l' => 24.305],
+        'potassium_vb'       => ['mg/l' => 1, 'mg/dl' => 10, 'mmol/l' => 39.098],
         // Lp(a) bewusst ohne Faktor: nmol/l und mg/dl sind nicht sauber umrechenbar (eigener Marker, Wiki 12.11.)
     ];
 }
@@ -241,6 +246,14 @@ function annotateExtracted(array $items, array $markerMap): array {
         $m = $markerMap[$key];
         if (strpos($spec, 'voll') !== false && substr($key, -3) !== '_vb') {
             $item['status'] = 'vollblut';
+            $out[] = $item;
+            continue;
+        }
+        // Umgekehrt: Befund nennt kein Vollblut, die KI hat aber einen Vollblut-Marker gewaehlt (Zink 18.11., Trello HCFY3zgo)
+        if (strpos($spec, 'voll') === false && substr($key, -3) === '_vb') {
+            $item['status'] = 'probe_pruefen';
+            $conv = convertUnit($key, $raw, $unit, $m['unit']);
+            if ($conv !== null) $item['value'] = $conv;
             $out[] = $item;
             continue;
         }
@@ -463,6 +476,7 @@ if ($_FILES['pdf']['error'] === 0 && in_array($_FILES['pdf']['type'], $allowedTy
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pdf_confirm']) && $client_id) {
     $saved            = 0;
     $skipped          = 0;
+    $abgelehnt        = [];
     $storage_path_ref = $_POST['storage_path'] ?? null;
 
     // A2: Befund nach Name, Dokumentart und Abnahmedatum benennen (Trello A2, KADENZ 29.11.2026).
@@ -504,6 +518,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pdf_confirm']) && $cl
         $measured_at = $_POST['dates'][$i] ?? date('Y-m-d');
         $lookup_key  = $marker_id . '|' . $measured_at;
 
+        // Rot markierte Zeilen (Einheit unklar, unplausibel, Probe pruefen) nur speichern, wenn der Wert
+        // korrigiert oder die Zeile als geprueft angekreuzt wurde. Sonst landet der Rohwert ohne Umrechnung
+        // in der Datenbank (Zink 900 mg/L, Trello HCFY3zgo, KADENZ 11.12.2026).
+        $st_zeile = $_POST['st'][$i] ?? 'ok';
+        if (!in_array($st_zeile, ['ok', 'umgerechnet'], true)
+            && empty($_POST['ok_rot'][$i])
+            && abs((float)$val - (float)($_POST['kiwert'][$i] ?? 'NAN')) < 1e-9) {
+            $abgelehnt[] = $marker_map[$key]['label'];
+            continue;
+        }
+
         // Duplikat überspringen
         if (isset($existing_set[$lookup_key])) {
             $skipped++;
@@ -530,6 +555,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pdf_confirm']) && $cl
 
     $msg  = "$saved Werte gespeichert.";
     if ($skipped > 0) $msg .= " $skipped übersprungen (bereits vorhanden).";
+    if ($abgelehnt) {
+        $error = count($abgelehnt) . ' rot markierte Werte nicht gespeichert: ' . implode(', ', $abgelehnt)
+               . '. Bitte mit dem Befund abgleichen und erneut hochladen: Wert korrigieren oder "geprüft" ankreuzen.';
+    }
     if ($storage_path_ref) $msg .= ' PDF archiviert.';
     $extracted = [];
     $tab       = 'manual';
@@ -987,7 +1016,7 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
       <div class="msg" style="margin-bottom:16px">PDF gespeichert: <?= htmlspecialchars(basename($pdf_storage_path)) ?></div>
     <?php endif; ?>
     <p style="color:#888;font-size:13px;margin-bottom:16px">Hake ab was gespeichert werden soll. Werte können noch korrigiert werden. Rot markierte Zeilen sind nicht vorausgewählt: bitte mit dem Befund abgleichen.</p>
-    <form method="POST" action="?client=<?= htmlspecialchars($client_id) ?>&tab=pdf" onsubmit="var b=this.querySelector('button[type=submit]'); if(b){b.disabled=true;b.textContent='Wird gespeichert …';}">
+    <form method="POST" action="?client=<?= htmlspecialchars($client_id) ?>&tab=pdf" onsubmit="return kiVorSpeichern(this)">
       <input type="hidden" name="pdf_confirm" value="1">
       <input type="hidden" name="storage_path" value="<?= htmlspecialchars($pdf_storage_path ?? '') ?>">
       <!-- Auswahl-Knoepfe fuer den KI-Import (Trello #31, KADENZ 29.11.2026) -->
@@ -1013,6 +1042,7 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
               'einheit_unklar' => ['Einheit unklar', '#A32D2D', '#FCEBEB'],
               'vollblut'       => ['Vollblut, kein Marker', '#A32D2D', '#FCEBEB'],
               'unplausibel'    => ['Unplausibel', '#A32D2D', '#FCEBEB'],
+              'probe_pruefen'  => ['Serum oder Vollblut?', '#A32D2D', '#FCEBEB'],
               'unbekannt'      => ['Unbekannt', '#888', '#f0f0f0'],
             ];
             foreach ($extracted as $i => $item):
@@ -1035,11 +1065,17 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
               <input type="hidden" name="keys[<?= $i ?>]" value="<?= htmlspecialchars($key) ?>">
               <input type="hidden" name="units[<?= $i ?>]" value="<?= htmlspecialchars((string)($item['unit_original'] ?? '')) ?>">
               <input type="hidden" name="originals[<?= $i ?>]" value="<?= htmlspecialchars((string)($item['value_original'] ?? '')) ?>">
+              <input type="hidden" name="st[<?= $i ?>]" value="<?= htmlspecialchars($st) ?>">
+              <input type="hidden" name="kiwert[<?= $i ?>]" value="<?= htmlspecialchars((string)($item['value'] ?? '')) ?>">
             </td>
             <td><input type="number" step="0.001" name="values[<?= $i ?>]" value="<?= htmlspecialchars((string)($item['value'] ?? '')) ?>" style="width:90px"></td>
             <td><input type="date" name="dates[<?= $i ?>]" value="<?= htmlspecialchars($item['measured_at'] ?? date('Y-m-d')) ?>" style="width:140px"></td>
             <td><input type="text" name="labs[<?= $i ?>]" value="<?= htmlspecialchars($item['lab_name'] ?? '') ?>" placeholder="Labor" style="width:100px"></td>
-            <td><span class="badge" style="background:<?= $sl[2] ?>;color:<?= $sl[1] ?>"><?= $sl[0] ?></span></td>
+            <td><span class="badge" style="background:<?= $sl[2] ?>;color:<?= $sl[1] ?>"><?= $sl[0] ?></span>
+              <?php if (!$pre): ?>
+                <label style="display:block;font-size:11px;color:#A32D2D;margin-top:4px;white-space:nowrap"><input type="checkbox" name="ok_rot[<?= $i ?>]" value="1" class="ok-rot"> geprüft</label>
+              <?php endif; ?>
+            </td>
           </tr>
           <?php endforeach; ?>
         </tbody>
@@ -1376,6 +1412,33 @@ function kiAuswahlZaehlen() {
   }
 }
 document.addEventListener('DOMContentLoaded', kiAuswahlZaehlen);
+
+// Rot markierte Zeilen nur mit korrigiertem Wert oder Haken "geprüft" speichern (Trello HCFY3zgo, KADENZ 11.12.2026)
+function kiVorSpeichern(form) {
+  var offen = [];
+  form.querySelectorAll('tr.ki-zeile').forEach(function (z) {
+    if (z.dataset.rot !== '1') return;
+    var rc = z.querySelector('.rc'), ok = z.querySelector('.ok-rot');
+    var wert = z.querySelector('input[name^="values["]'), ki = z.querySelector('input[name^="kiwert["]');
+    if (!rc || !rc.checked || (ok && ok.checked)) return;
+    if (wert && ki && String(parseFloat(wert.value)) !== String(parseFloat(ki.value))) return;
+    var name = z.querySelector('strong');
+    offen.push(name ? name.textContent.trim() : '?');
+  });
+  var w = document.getElementById('kiAuswahlWarnung');
+  if (offen.length) {
+    if (w) {
+      w.style.display = 'block';
+      w.textContent = 'Nicht gespeichert. Diese rot markierten Werte bitte mit dem Befund abgleichen, '
+        + 'dann den Wert korrigieren oder "geprüft" ankreuzen: ' + offen.join(', ');
+      w.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    return false;
+  }
+  var b = form.querySelector('button[type=submit]');
+  if (b) { b.disabled = true; b.textContent = 'Wird gespeichert …'; }
+  return true;
+}
 </script>
 </body>
 </html>
