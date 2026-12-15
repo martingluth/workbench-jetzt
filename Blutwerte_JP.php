@@ -566,6 +566,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pdf_confirm']) && $cl
 
 // ── Archiv laden ─────────────────────────────────────────────
 $stored_pdfs = [];
+$archiv_geladen = false; // nur wenn die Archivliste wirklich kam, darf "nicht belegt" erscheinen
 if ($client_id) {
     $ch = curl_init(SUPABASE_URL . '/storage/v1/object/list/labor-befunde');
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -578,7 +579,8 @@ if ($client_id) {
     ]);
     $res = json_decode(curl_exec($ch), true);
     curl_close($ch);
-    if (is_array($res)) {
+    if (is_array($res) && !isset($res['error']) && !isset($res['statusCode'])) {
+        $archiv_geladen = true;
         foreach ($res as $file) {
             if (!empty($file['name'])) $stored_pdfs[] = $client_id . '/' . $file['name'];
         }
@@ -751,7 +753,9 @@ tr.ki-zeile.gewaehlt .ki-hinweis::after { content: "übernehmen"; color: #0F6E56
 tr.gruppe-zeile td { background: #f5f5f3; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #666; padding-top: 10px; }
 .badge-ok { background: #E1F5EE; color: #0F6E56; }
 .badge-unk { background: #f0f0f0; color: #888; }
-.client-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
+.client-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; flex-wrap: wrap;
+  position: sticky; top: 0; z-index: 50; background: #f5f5f3; padding: 8px 0; } /* Kunde bleibt beim Scrollen sichtbar (Trello FVIaJhVA) */
+.nicht-belegt { background:#FDF3E3; color:#8A5A0B; border-radius:8px; padding:10px 14px; margin-bottom:16px; font-size:13px }
 .client-bar select { max-width: 280px; width: auto; }
 .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .filter-btn { padding: 3px 12px; border-radius: 20px; border: 1px solid #ddd; font-size: 12px; background: #fff; cursor: pointer; }
@@ -794,6 +798,10 @@ a.back { color: #1D9E75; text-decoration: none; font-size: 13px; display: inline
 </div>
 
 <?php if ($client_id): ?>
+
+<?php if ($archiv_geladen && count($stored_pdfs) === 0): // Trello WMJO0ZmQ: Werte ohne Befund behalten und kennzeichnen (Fabi 15.12.2026) ?>
+<div class="nicht-belegt"><strong>Nicht belegt:</strong> Für diesen Kunden liegt kein Befund im Archiv. Die gespeicherten Werte lassen sich deshalb nicht mit einem Laborbericht vergleichen. Sobald ein Befund hochgeladen ist, verschwindet dieser Hinweis.</div>
+<?php endif; ?>
 
 <div class="tabs">
   <button type="button" class="tab-btn <?= $tab==='manual'     ? 'active' : '' ?>" onclick="switchTab('manual')">Manuell eingeben</button>
