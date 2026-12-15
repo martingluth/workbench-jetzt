@@ -6,6 +6,7 @@
  * Die Zuordnung "Kuendigung -> ehemals ..." steht in der Datenbankfunktion
  * kadenz_kuendigungen_anwenden() und muss zu den Namen hier passen.
  * KADENZ, 29.11.2026 (Trello #28 Produkt-Labels, #37 Kuendigung)
+ * 15.12.2026: 'ehemals Team Kunde' und 'ehemals Kunde' (Kuendigung fuer alle Programme, Trello 81QEt50i)
  */
 
 if (!function_exists('programme')) {
@@ -23,6 +24,8 @@ if (!function_exists('programme')) {
             'ehemals CEO Kunde'                 => '#6B7FA8',
             'ehemals Business Kunde'            => '#4F7F7A',
             'ehemals Lifestyle Kunde'           => '#9C6580',
+            'ehemals Team Kunde'                => '#5E8A66',
+            'ehemals Kunde'                     => '#8A8F98',
             'Sonstige'                          => '#6B7280'
         );
     }
