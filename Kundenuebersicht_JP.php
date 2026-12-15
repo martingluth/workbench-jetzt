@@ -453,6 +453,12 @@ body{font-family:system-ui,sans-serif;font-size:14px;color:#1a1a1a;background:#f
 .ch-name{font-size:20px;font-weight:700;margin-bottom:4px}
 .ch-meta{font-size:13px;color:#888}
 .ch-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+/* Fixierter Kundenname beim Scrollen (Trello FVIaJhVA, Fabi 15.12.2026: Verwechslung bei zwei offenen Fenstern) */
+.ch-fix{position:fixed;top:0;z-index:60;display:none;align-items:center;gap:10px;background:#fff;border-bottom:1px solid #eee;box-shadow:0 2px 8px rgba(0,0,0,.08);padding:8px 24px;box-sizing:border-box}
+.ch-fix.an{display:flex}
+.ch-fix .av-sm{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
+.ch-fix-name{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-fix-prog{font-size:12px;color:#888;white-space:nowrap}
 
 /* Buttons */
 .btn{padding:7px 16px;border-radius:8px;border:none;font-size:13px;cursor:pointer;font-weight:500;text-decoration:none;display:inline-block}
@@ -556,6 +562,13 @@ body{font-family:system-ui,sans-serif;font-size:14px;color:#1a1a1a;background:#f
 <?php if (!$client): ?>
   <div class="empty"><span>👈</span><div>Kunden aus der Liste wählen</div></div>
 <?php else: ?>
+
+  <!-- Fixierter Kundenname (erscheint, sobald der Kundenheader aus dem Bild scrollt) -->
+  <div class="ch-fix" id="chFix" aria-hidden="true">
+    <div class="av-sm" style="background:<?= $accent ?>22;color:<?= $accent ?>"><?= initials($client['full_name']) ?></div>
+    <span class="ch-fix-name"><?= htmlspecialchars($client['full_name']) ?></span>
+    <?php if (!empty($client['program'])): ?><span class="ch-fix-prog">· <?= htmlspecialchars($client['program']) ?></span><?php endif; ?>
+  </div>
 
   <!-- Kundenheader -->
   <div class="ch">
@@ -1337,6 +1350,29 @@ function restoreScrollPosition() {
   }
 }
 window.addEventListener('load', restoreScrollPosition);
+
+// Fixierter Kundenname: Leiste über dem Inhaltsbereich, sichtbar sobald der Kundenheader nach oben verschwindet.
+(function () {
+  const main = document.querySelector('.main');
+  const ch = document.querySelector('.ch');
+  const fix = document.getElementById('chFix');
+  if (!main || !ch || !fix) return;
+  function lage() {
+    const r = main.getBoundingClientRect();
+    fix.style.left = r.left + 'px';
+    fix.style.top = Math.max(r.top, 0) + 'px';
+    fix.style.width = main.clientWidth + 'px';
+  }
+  function pruefe() {
+    const weg = ch.getBoundingClientRect().bottom < main.getBoundingClientRect().top + 4;
+    fix.classList.toggle('an', weg);
+    fix.setAttribute('aria-hidden', weg ? 'false' : 'true');
+  }
+  main.addEventListener('scroll', pruefe, { passive: true });
+  window.addEventListener('resize', function () { lage(); pruefe(); });
+  window.addEventListener('load', function () { lage(); pruefe(); });
+  lage(); pruefe();
+})();
 
 function toggleOlderReports(btn) {
   const el = document.getElementById('olderReports');
