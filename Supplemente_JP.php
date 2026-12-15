@@ -343,7 +343,12 @@ function eintragName(array $e, array $namen): string {
 function eintragDosis(array $e): string {
     if (!empty($e['dosierung_text'])) return $e['dosierung_text'];
     $t = array();
-    if (isset($e['menge']) && $e['menge'] !== null && $e['menge'] !== '') $t[] = rtrim(rtrim((string)$e['menge'], '0'), '.');
+    if (isset($e['menge']) && $e['menge'] !== null && $e['menge'] !== '') {
+        // Nullen nur hinter dem Dezimalpunkt kuerzen (vorher wurde aus 100 eine 1), Komma als Dezimalzeichen
+        $m = (string)$e['menge'];
+        if (strpos($m, '.') !== false) $m = rtrim(rtrim($m, '0'), '.');
+        $t[] = str_replace('.', ',', $m);
+    }
     if (!empty($e['einheit'])) $t[] = $e['einheit'];
     return implode(' ', $t);
 }
