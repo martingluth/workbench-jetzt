@@ -49,3 +49,16 @@ from pg_proc p where p.proname in ('kadenz_onboarding_uebernehmen','kadenz_suppl
 
 -- Rückweg:
 -- do $r$ declare x record; begin for x in select definition from public.kadenz_funktion_backup_261218 loop execute x.definition; end loop; end $r$;
+
+-- Nachtrag 18.12. (live): kadenz_onboarding_uebernehmen hatte andere Leerzeichen, Schritt 3 griff nur bei der Supplemente-Funktion.
+-- Robuste Ersetzung mit \s+ für die Onboarding-Funktion:
+-- insert into public.kadenz_funktion_backup_261218 (funktion, definition, gesichert)
+--   select p.oid::regprocedure::text, pg_get_functiondef(p.oid), now() from pg_proc p
+--   where p.proname = 'kadenz_onboarding_uebernehmen' and p.prosrc !~ 'kadenz_geheimnis';
+-- do $rot2$ declare d text; begin
+--   select pg_get_functiondef(p.oid) into d from pg_proc p where p.proname = 'kadenz_onboarding_uebernehmen';
+--   if position('kadenz_geheimnis' in d) > 0 then return; end if;
+--   d := regexp_replace(d, 'v_secret_soll\s+constant\s+text\s*:=\s*''[^'']*''\s*;',
+--        'v_secret_soll text := (select wert from public.kadenz_geheimnis where name = ''onboarding'');');
+--   if position('kadenz_geheimnis' in d) = 0 then raise exception 'Ersetzung fehlgeschlagen'; end if;
+--   execute d; end $rot2$;
